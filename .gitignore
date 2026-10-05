@@ -1,0 +1,22 @@
+AGENTS.md
+CHANGELOG.md
+shazam-fingerprint/
+
+# Ambiente Python e arquivos gerados
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+.DS_Store
+.env
+
+# Áudios e resultados experimentais
+data/
+artifacts/
+results/
