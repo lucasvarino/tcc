@@ -16,6 +16,8 @@ Dataset → Preprocessing → Representações → Scores → Fusão → Ranking
 O projeto contém os modelos de domínio `Track` e `GroundTruth`, o contrato
 `Dataset` e um loader de manifesto JSON local (`ManifestDataset`), com testes.
 O `Covers80Dataset` lê os pares oficiais e gera manifestos com checksums SHA-256.
+`AudioLoader` decodifica áudio em `AudioArtifact`, com PCM float32, duração,
+taxa de amostragem, caminho e checksum do arquivo de origem.
 Cada gravação possui um `track_id`, um caminho de áudio, um `work_id`
 que agrupa versões da mesma obra e metadados opcionais.
 
@@ -50,6 +52,39 @@ src/mirfusion/
 ```
 
 Loaders e contratos ficam em `src/mirfusion/datasets/`, e os testes em `tests/`.
+
+## Leitura de áudio
+
+NumPy e SoundFile são instalados com o pacote. O suporte a formatos depende
+da versão de libsndfile usada por SoundFile.
+
+```python
+from pathlib import Path
+from mirfusion.datasets import Covers80Dataset
+from mirfusion.preprocessing import AudioLoader
+
+dataset = Covers80Dataset(Path("data/covers80/covers32k"))
+audio = AudioLoader().load(dataset.tracks()[0])
+print(audio.samples.shape)  # (frames, channels), inclusive para mono
+print(audio.sample_rate, audio.duration_seconds)
+```
+
+A leitura preserva canais e taxa originais. O artefato mantém uma cópia do
+sinal protegida contra escritas acidentais e rejeita áudio vazio ou não finito.
+O preprocessing canônico pode converter para mono pela média dos canais e
+normalizar a amplitude por pico (opcional, desativado por padrão):
+
+```python
+from mirfusion.preprocessing import CanonicalPreprocessingConfig, CanonicalPreprocessor
+
+config = CanonicalPreprocessingConfig(mono=True, normalize_amplitude=True)
+prepared_audio = CanonicalPreprocessor(config).process(audio)
+```
+
+A conversão para mono precede a normalização; silêncio permanece silêncio.
+As operações preservam a duração, a taxa e o áudio de entrada. O checksum
+continua identificando o arquivo original; um futuro cache deve considerar
+também a configuração de preprocessing. Reamostragem ainda não foi implementada.
 
 ## Manifesto local
 
@@ -119,5 +154,5 @@ O histórico de implementação está em [CHANGELOG.md](CHANGELOG.md).
 
 ## Próxima etapa
 
-Implementar `AudioArtifact` e a leitura de áudio, seguida do preprocessing
-canônico, começando pela validação em um pequeno conjunto de obras completas.
+Definir `RepresentationArtifact` e o contrato `RepresentationExtractor` antes
+da primeira implementação de representação tradicional.
