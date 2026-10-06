@@ -3,5 +3,6 @@
 from .track import Track
 from .ground_truth import GroundTruth
 from .audio import AudioArtifact
+from .representation import RepresentationArtifact
 
-__all__ = ["AudioArtifact", "GroundTruth", "Track"]
+__all__ = ["AudioArtifact", "GroundTruth", "RepresentationArtifact", "Track"]
