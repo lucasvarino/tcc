@@ -21,8 +21,11 @@ taxa de amostragem, caminho e checksum do arquivo de origem.
 Cada gravação possui um `track_id`, um caminho de áudio, um `work_id`
 que agrupa versões da mesma obra e metadados opcionais.
 
-Extração de representações, matching, fusão e avaliação ainda não foram
-implementados.
+`RepresentationArtifact` padroniza a saída dos extratores, e o contrato
+`RepresentationExtractor` define a interface de extração. `MFCCExtractor`
+implementa manualmente espectro de potência, banco Mel, logaritmo e DCT-II.
+`ChromaExtractor` gera classes de altura a partir da magnitude Constant-Q usando
+librosa 0.11.0. Matching, fusão e avaliação ainda estão pendentes.
 
 ## Desenvolvimento
 
@@ -32,6 +35,15 @@ Requer Python 3.12 ou superior.
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e .
+python -m unittest discover -s tests -v
+```
+
+librosa 0.11.0 faz parte das dependências de runtime do Chroma e também é usado
+na comparação científica do MFCC manual. Para incluir os controles adicionais
+com python_speech_features e SpeechPy:
+
+```bash
+python -m pip install -e '.[test]'
 python -m unittest discover -s tests -v
 ```
 
@@ -45,10 +57,19 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 ```text
 src/mirfusion/
-└── domain/
-    └── models/
-        ├── track.py
-        └── ground_truth.py
+├── domain/
+│   ├── models/
+│   │   ├── track.py
+│   │   ├── ground_truth.py
+│   │   ├── audio.py
+│   │   └── representation.py
+│   └── protocols/
+│       └── extractor.py
+├── datasets/
+├── preprocessing/
+└── representations/
+    ├── mfcc/
+    └── chroma/
 ```
 
 Loaders e contratos ficam em `src/mirfusion/datasets/`, e os testes em `tests/`.
@@ -152,7 +173,104 @@ conter exatamente 80 entradas, com pares na mesma pasta de obra.
 
 O histórico de implementação está em [CHANGELOG.md](CHANGELOG.md).
 
+## Contrato de representações
+
+`RepresentationArtifact` contém `track_id`, `representation_name`,
+`representation_version`, `values`, `extractor_config_hash`, `audio_checksum`
+e `metadata` opcional. O array preserva shape e dtype, permitindo MFCC
+`(n_mfcc, frames)`, Chroma `(12, frames)`, embeddings `(dimensions,)` ou
+sequências `(frames, dimensions)`. A interpretação dos eixos cabe ao matcher.
+
+Valores devem ser números reais finitos em um array não vazio, com pelo menos
+um eixo. O artefato copia os valores e os protege contra escritas acidentais.
+Metadados também são copiados, inclusive estruturas aninhadas, mas permanecem
+editáveis. Os campos de identidade e proveniência exigem strings não vazias.
+
+O contrato está disponível em:
+
+```python
+from mirfusion.domain.models import AudioArtifact, RepresentationArtifact
+from mirfusion.domain.protocols import RepresentationExtractor
+```
+
+Cada extractor implementa as propriedades `name` e `version` e o método
+`extract(audio: AudioArtifact) -> RepresentationArtifact`, sem precisar herdar
+do protocolo. Configuração e preprocessing específico pertencem à implementação;
+o extractor não calcula similaridade nem fusão.
+
+O produtor do artefato deve preservar o `track_id` e checksum do áudio de origem
+e calcular `extractor_config_hash` a partir da configuração completa, incluindo
+preprocessing canônico e específico. O modelo não calcula nem verifica os hashes;
+cache e persistência serão implementados posteriormente.
+
 ## Próxima etapa
 
-Definir `RepresentationArtifact` e o contrato `RepresentationExtractor` antes
-da primeira implementação de representação tradicional.
+Implementar os matchers de cosseno e DTW, com contrato e semântica explícita
+dos scores (similaridade ou distância). Depois, gerar a tabela de scores e
+avaliar MFCC e Chroma individualmente. Reamostragem específica continua pendente.
+O arquivo `experiment_config.yaml` é um esboço de configuração futura; builder,
+runner, representação neural e execução por CLI ainda não estão implementados.
+
+## MFCC
+
+```python
+from mirfusion.representations import MFCCConfig, MFCCExtractor
+
+artifact = MFCCExtractor(MFCCConfig(n_mfcc=20)).extract(audio)
+print(artifact.values.shape)  # (20, frames)
+```
+
+A extração usa NumPy, com aritmética float64 e etapas explícitas. O padrão usa
+Hann periódica, potência não normalizada, 128 bandas Mel Slaney com normalização
+por área, log em dB e DCT-II ortonormal, incluindo C0. Não aplica preênfase,
+liftering, deltas ou substituição de C0 por energia. A taxa original é preservada;
+no Covers80, FFT 2048/avanço 512 correspondem a 128/32 ms. Stereo é convertido
+pelo preprocessing canônico composto no extractor; normalização por pico é opcional.
+
+Consulte [a especificação científica do MFCC](docs/representations/mfcc.md) para
+equações, fontes primárias, diferenças entre variantes, clipping global e
+verificação numérica contra librosa 0.11.0. Este descritor por frame não reproduz
+o pipeline completo de blocos por batidas de Tralie (2017).
+
+O [relatório de validação completa](docs/representations/mfcc-validation-full.md)
+registra a extração das 160 gravações do Covers80, a comparação completa com
+librosa e controles por etapas com python_speech_features e SpeechPy.
+Para reproduzir em um novo diretório:
+
+```bash
+python scripts/validate_mfcc.py --output results/mfcc-validation-new-run
+```
+
+## Chroma Constant-Q
+
+```python
+from mirfusion.representations import ChromaConfig, ChromaExtractor
+
+artifact = ChromaExtractor(ChromaConfig(hop_length=512)).extract(audio)
+print(artifact.values.shape)  # (12, frames), classes C, C#, ..., B
+```
+
+O extractor compõe o preprocessing canônico, convertendo para mono por padrão,
+e preserva a taxa nativa. Usa magnitude CQT (modo `full`), frequência inicial
+C1 (~32,7 Hz), sete oitavas e 36 bins por oitava. A afinação é fixa em A440
+(`tuning=0`), sem estimação automática. `tuning` permite configurar o desvio em
+frações de um bin CQT. Não há HPSS, alinhamento por batidas ou transposição
+automática entre gravações.
+
+`norm="max"` normaliza cada frame pelo maior valor; `"l1"`, `"l2"` e `None`
+também são aceitos. `threshold` descarta magnitudes abaixo do limiar antes da
+normalização. Silêncio produz zeros finitos. Essa normalização faz parte da
+representação e é independente da futura normalização dos scores de matching.
+As convenções seguem a [documentação de librosa 0.11.0](https://librosa.org/doc/0.11.0/_modules/librosa/feature/spectral.html#chroma_cqt).
+
+O artefato registra eixos, classes, avanço temporal, configuração de ambos os
+níveis de preprocessing e versões de librosa, NumPy e SciPy. O hash também
+identifica taxa, shape e checksum do PCM de entrada, além da proveniência do
+arquivo original. A configuração é validada na criação; incompatibilidades
+entre parâmetros CQT e áudio (por exemplo, faixa acima de Nyquist ou avanço
+incompatível) geram `ValueError` na extração. Sinais muito curtos podem produzir
+avisos de padding ou ser rejeitados pelo backend; não são prolongados manualmente.
+
+No Covers80, a extração usa os mesmos MP3 mono a 16 kHz do MFCC. O CQT faz
+reamostragens internas para calcular suas oitavas; o extractor não muda a taxa
+de entrada nem recupera informação perdida na compressão de origem.
