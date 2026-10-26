@@ -25,7 +25,9 @@ que agrupa versões da mesma obra e metadados opcionais.
 `RepresentationExtractor` define a interface de extração. `MFCCExtractor`
 implementa manualmente espectro de potência, banco Mel, logaritmo e DCT-II.
 `ChromaExtractor` gera classes de altura a partir da magnitude Constant-Q usando
-librosa 0.11.0. Matching, fusão e avaliação ainda estão pendentes.
+librosa 0.11.0. O contrato `Matcher` e os matchers de cosseno e DTW retornam
+`SimilarityScore` com direção explícita e proveniência. Tabela de scores,
+fusão e avaliação ainda estão pendentes.
 
 ## Desenvolvimento
 
@@ -62,10 +64,13 @@ src/mirfusion/
 │   │   ├── track.py
 │   │   ├── ground_truth.py
 │   │   ├── audio.py
-│   │   └── representation.py
+│   │   ├── representation.py
+│   │   └── score.py
 │   └── protocols/
-│       └── extractor.py
+│       ├── extractor.py
+│       └── matcher.py
 ├── datasets/
+├── matching/
 ├── preprocessing/
 └── representations/
     ├── mfcc/
@@ -205,9 +210,10 @@ cache e persistência serão implementados posteriormente.
 
 ## Próxima etapa
 
-Implementar os matchers de cosseno e DTW, com contrato e semântica explícita
-dos scores (similaridade ou distância). Depois, gerar a tabela de scores e
-avaliar MFCC e Chroma individualmente. Reamostragem específica continua pendente.
+Gerar e persistir a tabela de scores query/candidato usando os matchers, com
+protocolo explícito de queries/candidatos e splits por obra. Depois, construir
+rankings e avaliar MFCC e Chroma individualmente. Reamostragem específica
+continua pendente.
 O arquivo `experiment_config.yaml` é um esboço de configuração futura; builder,
 runner, representação neural e execução por CLI ainda não estão implementados.
 
@@ -274,3 +280,61 @@ avisos de padding ou ser rejeitados pelo backend; não são prolongados manualme
 No Covers80, a extração usa os mesmos MP3 mono a 16 kHz do MFCC. O CQT faz
 reamostragens internas para calcular suas oitavas; o extractor não muda a taxa
 de entrada nem recupera informação perdida na compressão de origem.
+
+## Matching e scores
+
+O contrato `Matcher` expõe `name`, `version` e
+`score(query, candidate) -> SimilarityScore`. O resultado contém os IDs,
+representação, matcher, `raw_score`, `higher_is_better` e metadados com versões,
+parâmetros e proveniência dos dois artefatos. Não há normalização entre
+representações, conversão de distância em similaridade, fusão ou ranking nesta
+etapa. O registry `MATCHER_REGISTRY` contém `cosine` e `dtw`.
+
+```python
+from mirfusion.matching import CosineConfig, CosineSimilarityMatcher, DTWMatcher
+
+# q e c são RepresentationArtifact da mesma representação, já extraídos.
+distance = DTWMatcher().score(q, c)
+print(distance.raw_score, distance.higher_is_better)  # distância, False
+
+pooled_cosine = CosineSimilarityMatcher(CosineConfig(pooling="mean", time_axis=1))
+similarity = pooled_cosine.score(q, c)
+print(similarity.raw_score, similarity.higher_is_better)  # [-1, 1], True
+```
+
+O cosseno recebe vetores 1D por padrão, sem achatamento implícito. Para
+sequências, `pooling="mean"` produz a média por feature no eixo temporal
+declarado; as durações podem diferir. A média perde informação sobre a ordem
+temporal e serve como uma alternativa simples de comparação. Vetores nulos,
+inclusive médias nulas por cancelamento, são rejeitados porque o cosseno é
+indefinido nesses casos. Valores negativos são preservados.
+
+O DTW recebe matrizes 2D com a mesma dimensão de features e comprimentos
+temporais livres. `DTWConfig(time_axis=1)` corresponde a `(features, frames)`;
+`time_axis=0` aceita `(frames, features)`. O algoritmo usa distância euclidiana
+local, alinhamento global, passos diagonal/horizontal/vertical de peso unitário
+e nenhuma banda. Por padrão, divide o custo total mínimo pelo comprimento do
+caminho encontrado; essa divisão não otimiza o custo médio do caminho.
+`DTWConfig(normalization="none")` retorna o custo acumulado sem divisão.
+Os metadados preservam custo acumulado e comprimento do caminho em ambos os
+casos. Não há invariância explícita à transposição tonal.
+
+O backend DTW é librosa 0.11.0 e tem custo de tempo e memória quadrático no
+número de frames. `max_cells` limita o produto dos comprimentos a 10 milhões
+por padrão e rejeita pares maiores antes de alocar a matriz de custos. Duas
+gravações completas do Covers80 podem ultrapassar esse limite. A futura
+execução em escala precisará definir uma resolução temporal apropriada ou
+outro matcher; aumentar o limite exige memória compatível. Não há redução
+automática de frames.
+
+Ambos os matchers exigem mesmo nome/versão de representação e dimensão de
+features. Quando presentes, `metadata.axes` deve concordar nos dois artefatos
+e com o eixo temporal declarado. A convenção `metadata.configuration`, usada
+pelos extratores atuais, também deve concordar, exceto por `input_shape` e
+`input_pcm_checksum`, que identificam cada gravação. Configurações ausentes nos
+dois artefatos são aceitas para produtores simples, mas sem verificação de
+compatibilidade dos parâmetros de extração. Os hashes completos não são
+comparados entre si, pois incluem o PCM específico de cada faixa.
+
+Referências: [DTW de librosa](https://librosa.org/doc/0.11.0/generated/librosa.sequence.dtw.html)
+e [definição de distância de cosseno do SciPy](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.distance.cosine.html).
