@@ -11,10 +11,14 @@ import subprocess
 import sys
 import tempfile
 
+import joblib
+import sklearn
 import numpy as np
 import pyarrow
 import yaml
 
+from mirfusion.domain.models import FusionInput
+from mirfusion.fusion import load_fold_model
 from mirfusion.evaluation import RetrievalEvaluator
 from mirfusion.experiments.fusion_config import FusionExperimentConfig
 from mirfusion.orchestration.checkpoints import file_hash
@@ -50,7 +54,7 @@ def main() -> None:
                   "configuration": asdict(config), "source_metadata": table.metadata,
                   "folds": [fold.to_dict() for fold in table.folds], "git_commit": revision,
                   "git_dirty": dirty, "source_hashes": source_hashes,
-                  "versions": {"python": sys.version, "numpy": np.__version__, "pyarrow": pyarrow.__version__, "pyyaml": yaml.__version__},
+                  "versions": {"python": sys.version, "numpy": np.__version__, "pyarrow": pyarrow.__version__, "pyyaml": yaml.__version__, "scikit-learn": sklearn.__version__, "joblib": joblib.__version__},
                   "created_at": datetime.now(timezone.utc).isoformat()}
     args.output.mkdir(parents=True, exist_ok=False)
     try:
@@ -67,6 +71,15 @@ def main() -> None:
         models.mkdir()
         for fold, state in result.models.items():
             (models / f"fold_{fold}.json").write_text(json.dumps(state, indent=2, allow_nan=False) + "\n")
+            if "fitted" in state["fusion"]:
+                with (models / f"fold_{fold}.joblib").open("xb") as stream:
+                    joblib.dump(state, stream)
+                restored_model = load_fold_model(models / f"fold_{fold}.joblib", config.branches)
+                for record in result.table.records:
+                    if str(record.fold_id) == fold and record.branch.startswith("fusion:"):
+                        raw = FusionInput(record.score.query_id, record.score.candidate_id, record.score.metadata["raw_scores"])
+                        if restored_model.predict_score(raw) != record.score.raw_score:
+                            raise RuntimeError("Modelo recarregado diverge dos scores persistidos.")
         ParquetScoreRepository().save(result.table, args.output / "scores.parquet")
         restored = ParquetScoreRepository().load(args.output / "scores.parquet")
         if restored.records != result.table.records:

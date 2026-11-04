@@ -32,6 +32,7 @@ protocolo em Parquet. Rankings e avaliação individual por branch produzem MAP,
 MRR e Recall@1/5/10 por query e fold. Normalização de scores ajustada no treino
 de cada fold, média e média ponderada estão disponíveis sobre Parquet existente,
 com configuração YAML, persistência dos modelos por fold e recarga validada.
+Regressão logística com seleção interna agrupada por obra também está disponível.
 
 ## Desenvolvimento
 
@@ -216,9 +217,10 @@ cache e persistência serão implementados posteriormente.
 
 ## Próxima etapa
 
-Adicionar regressão logística com validação interna agrupada por obra. A camada
-de normalização e as fusões simples já reutilizam as tabelas de scores e a
-avaliação individual. A execução das quatro branches tradicionais e de 39 fusões
+A regressão logística e a seleção interna agrupada por obra estão implementadas
+sobre as tabelas de scores existentes. A próxima etapa é adicionar uma
+representação neural pré-treinada e congelada, com preprocessing específico e
+cache de embeddings. A execução das quatro branches tradicionais e de 39 fusões
 no Covers80 completo foi concluída e auditada no protocolo agrupado.
 Reamostragem específica continua pendente.
 O arquivo `experiment_config.yaml` é um esboço do pipeline completo; seu builder,
@@ -799,3 +801,91 @@ bootstrap condicionais por obra, snapshots e verificações em
 `independent_validation.json` e `protocol_validation.json`.
 
 [Gráfico dos baselines e das combinações por média](docs/validation/combinacoes-covers80-completo.png).
+
+
+## Fusão aprendida com validação interna agrupada
+
+`LogisticRegressionFusion` aprende a probabilidade da classe 1 com regressão
+logística L2 (`lbfgs`). Recebe somente `FusionInput` com scores nomeados; a
+ordem da matriz é sempre `feature_order`. `C`, `max_iter`, `random_state` e
+`class_weight` (`null` ou `balanced`) são configuráveis. Ajustes sem convergência
+falham antes da persistência. O balanceamento é opcional e não é calibração
+probabilística para a prevalência de avaliação.
+
+```bash
+python scripts/run_fusion.py \
+  results/combinations-full-2026-11-04/scores.parquet \
+  configs/fusion_logistic.yaml \
+  --output results/fusion-logistic-nested-v1
+```
+
+A seção opcional `selection` define `n_splits`, `seed` e `param_grid` (listas de
+valores por parâmetro). O produto cartesiano é avaliado na ordem declarada.
+Para cada fold externo, a seleção usa somente suas obras de treino, subdivididas
+em folds internos. Pares de treino e validação contêm ambos os áudios na mesma
+partição; pares entre partições são descartados. Cada treino interno precisa de
+pelo menos duas obras para conter negativos. Galerias de validação são completas,
+excluem a própria gravação e preservam todas as versões relevantes.
+
+Normalizadores são reajustados exclusivamente no treino de cada fold interno.
+A seleção maximiza MAP médio por query nas validações internas, com desempate
+pelo primeiro candidato declarado. Depois, normalizadores e fusão são ajustados
+novamente no treino externo inteiro usando os parâmetros selecionados. O teste
+externo mantém as queries e galerias dos baselines. Sem `selection`, os parâmetros
+são fixos e a fusão é ajustada diretamente no treino externo.
+
+A reutilização dos scores nesta etapa pressupõe componentes fixos, independentes
+de treinamento, como os matchers tradicionais atuais e futuros encoders congelados.
+Scores de uma fusão já ajustada são recusados na seleção interna. Componentes
+aprendidos no dataset exigirão geração out-of-fold e orquestração própria; esta
+entrega não implementa treinamento de extractors ou matchers.
+
+Cada `models/fold_N.json` registra coeficientes, intercepto, classes, iterações,
+parâmetros, `feature_order`, normalizadores e proveniência. Quando há seleção,
+inclui candidatos, MAP por fold interno, protocolo com IDs de treino/validação,
+tamanho das galerias, parâmetros dos normalizadores e escolha final. Os modelos
+aprendidos também são gravados em `models/fold_N.joblib`; ambos os formatos podem
+ser carregados por `load_fold_model`. A recarga valida features e o script confere
+todas as predições contra os scores produzidos antes da gravação. Carregue arquivos
+joblib somente de fontes confiáveis.
+
+O YAML de exemplo fixa a dupla MFCC SSM + Chroma temporal e busca apenas `C`.
+Essa dupla foi escolhida após exploração prévia do Covers80: a validação interna
+isola a busca de hiperparâmetros do teste externo, mas não elimina essa exposição
+anterior nem torna o dataset uma confirmação independente.
+
+Validação local em 2026-11-04: 189 testes aprovados e execução completa nos cinco
+folds externos do Covers80, com 160 queries por condição e 31 candidatos por
+query. Foram conferidos independentemente 86.240 scores fundidos e 480 rankings
+(incluindo os dois componentes), além da identidade das galerias com a média.
+Artefatos em `results/fusion-logistic-nested-2026-11-04/`; a auditoria pode ser
+reexecutada com `python results/fusion-logistic-nested-2026-11-04/validate_run.py`.
+
+Para repetir a comparação completa por regressão logística (as 11 combinações
+de duas, três ou quatro branches, com a mesma grade de C e os mesmos folds):
+
+```bash
+python scripts/run_logistic_combinations.py \
+  results/combinations-full-2026-11-04/scores.parquet \
+  --output results/logistic-combinations-full-nova-execucao
+```
+
+O plano é salvo antes dos ajustes. Cada condição possui configuração, modelos,
+scores, rankings e métricas próprios; o diretório principal contém `summary.json`
+e `summary.csv`. Para exportar a imagem no formato da comparação por média,
+instale Matplotlib no ambiente (`python -m pip install matplotlib`) e execute:
+
+```bash
+python scripts/plot_logistic_combinations.py \
+  results/logistic-combinations-full-nova-execucao \
+  --output docs/validation/combinacoes-regressao-covers80-completo.png
+```
+
+Matplotlib é necessário somente para exportar o gráfico. A figura preserva os
+baselines e apresenta Recall@1 de cada fusão, sem selecionar combinações no teste.
+
+Rodada completa de regressão em 2026-11-04: 11 combinações, 55 modelos por fold,
+948.640 scores fundidos e 1.760 rankings conferidos independentemente. Resultados
+em `results/logistic-combinations-full-2026-11-04/`, com tabelas em `summary.csv`
+e análise em `report.md`.
+[Gráfico das combinações por regressão logística](docs/validation/combinacoes-regressao-covers80-completo.png).

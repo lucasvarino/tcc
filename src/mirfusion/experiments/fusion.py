@@ -14,6 +14,7 @@ import numpy as np
 
 from mirfusion.domain.models import FusionInput, ScoreTable, SimilarityScore
 from mirfusion.domain.protocols import FusionStrategy, ScoreTransformer
+from .selection import GroupedFusionSelector
 
 
 @dataclass(frozen=True)
@@ -24,13 +25,14 @@ class FusionRun:
 
 class FusionExperimentRunner:
     def __init__(self, feature_order: Sequence[str], strategy_factory: Callable[[], FusionStrategy],
-                 transformer_factory: Callable[[], ScoreTransformer]) -> None:
+                 transformer_factory: Callable[[], ScoreTransformer], selector: GroupedFusionSelector | None = None) -> None:
         self.feature_order = tuple(feature_order)
         if (not self.feature_order or any(not isinstance(key, str) or not key.strip() for key in self.feature_order)
                 or len(set(self.feature_order)) != len(self.feature_order)):
             raise ValueError("Selecione branches únicas não vazias.")
         self.strategy_factory = strategy_factory
         self.transformer_factory = transformer_factory
+        self.selector = selector
 
     def run(self, table: ScoreTable, experiment_id: str) -> FusionRun:
         table = ScoreTable(table.experiment_id, table.folds, table.records, table.metadata, table.cross_list)
@@ -49,6 +51,9 @@ class FusionExperimentRunner:
             directions[record.branch] = record.score.higher_is_better
             if record.split == "train":
                 training[record.fold_id, record.branch].append(record.score.raw_score)
+        if self.selector is not None:
+            for fold in table.folds:
+                self.selector.folds(fold)  # Falhar antes de qualquer ajuste.
         output = list(selected)
         states = {}
         strategy_name = None
@@ -56,7 +61,11 @@ class FusionExperimentRunner:
             transformers = {name: self.transformer_factory() for name in self.feature_order}
             for name, transformer in transformers.items():
                 transformer.fit(sorted(training[fold.fold_id, name]), higher_is_better=directions[name])
-            strategy = self.strategy_factory()
+            factory, selection = self.strategy_factory, None
+            if self.selector is not None:
+                factory, selection = self.selector.select(fold, grouped, self.feature_order,
+                                                          self.transformer_factory, directions)
+            strategy = factory()
             if strategy_name is not None and strategy_name != strategy.name:
                 raise ValueError("Fábrica retornou estratégias inconsistentes entre folds.")
             strategy_name = strategy.name
@@ -78,6 +87,8 @@ class FusionExperimentRunner:
                 "training_pair_count": len(train), "random_seed": fold.seed,
                 "training_experiment": experiment_id, "source_experiment": table.experiment_id,
             }
+            if selection is not None:
+                states[str(fold.fold_id)]["selection"] = selection
             for key, records, input in prepared:
                 source = records[self.feature_order[0]]
                 score = SimilarityScore(input.query_id, input.candidate_id, "score_fusion", strategy.name,
@@ -90,5 +101,5 @@ class FusionExperimentRunner:
             logging.info("fusion_fold_completed fold=%d strategy=%s training_pairs=%d", fold.fold_id, strategy.name, len(train))
         metadata = {**table.metadata, "source_experiment": table.experiment_id, "fusion_models": states,
                     "feature_order": list(self.feature_order), "fit_partition": "train_only_per_fold",
-                    "weight_selection": "fixed_configuration_no_test_tuning"}
+                    "weight_selection": "nested_grouped_validation" if self.selector is not None else "fixed_configuration_no_test_tuning"}
         return FusionRun(ScoreTable(experiment_id, table.folds, tuple(output), metadata), states)
