@@ -26,8 +26,10 @@ que agrupa versões da mesma obra e metadados opcionais.
 implementa manualmente espectro de potência, banco Mel, logaritmo e DCT-II.
 `ChromaExtractor` gera classes de altura a partir da magnitude Constant-Q usando
 librosa 0.11.0. O contrato `Matcher` e os matchers de cosseno e DTW retornam
-`SimilarityScore` com direção explícita e proveniência. Tabela de scores,
-fusão e avaliação ainda estão pendentes.
+`SimilarityScore` com direção explícita e proveniência. A geração de tabela
+de scores usa validação cruzada por obra e persiste scores brutos, labels e
+protocolo em Parquet. Rankings e avaliação individual por branch produzem MAP,
+MRR e Recall@1/5/10 por query e fold. Normalização de scores e fusão continuam pendentes.
 
 ## Desenvolvimento
 
@@ -70,7 +72,9 @@ src/mirfusion/
 │       ├── extractor.py
 │       └── matcher.py
 ├── datasets/
+├── experiments/
 ├── matching/
+├── storage/
 ├── preprocessing/
 └── representations/
     ├── mfcc/
@@ -210,10 +214,11 @@ cache e persistência serão implementados posteriormente.
 
 ## Próxima etapa
 
-Gerar e persistir a tabela de scores query/candidato usando os matchers, com
-protocolo explícito de queries/candidatos e splits por obra. Depois, construir
-rankings e avaliar MFCC e Chroma individualmente. Reamostragem específica
-continua pendente.
+Adicionar normalização de scores ajustada somente em treino e fusão simples
+(média e média ponderada), reutilizando as tabelas de scores e a avaliação
+individual já implementadas. Depois, adicionar regressão logística com validação
+interna agrupada por obra.
+Reamostragem específica continua pendente.
 O arquivo `experiment_config.yaml` é um esboço de configuração futura; builder,
 runner, representação neural e execução por CLI ainda não estão implementados.
 
@@ -338,3 +343,279 @@ comparados entre si, pois incluem o PCM específico de cada faixa.
 
 Referências: [DTW de librosa](https://librosa.org/doc/0.11.0/generated/librosa.sequence.dtw.html)
 e [definição de distância de cosseno do SciPy](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.distance.cosine.html).
+
+## Tabela de scores e protocolo de retrieval
+
+`grouped_kfold(tracks, n_splits=5, seed=42)` embaralha obras ordenadas usando
+NumPy e distribui grupos completos em folds. A ordem original das faixas não
+altera o resultado. Cada obra aparece exatamente uma vez no teste e permanece
+inteira em uma partição. O balanceamento considera o número de obras, não o
+número de gravações. No Covers80, cinco folds contêm 64 obras de treino e 16
+de teste cada. Obras com apenas uma gravação são rejeitadas explicitamente.
+
+Em cada partição, todas as faixas são queries e compõem a galeria. Cada query
+é comparada a todos os candidatos, excluindo a si mesma; os pares são dirigidos.
+Há pelo menos um positivo por query. A galeria de teste contém exclusivamente
+faixas de teste; treino usa exclusivamente treino. As mesmas queries/candidatos
+são usadas em todas as branches. Não há amostragem de negativos nesta etapa.
+
+```python
+from pathlib import Path
+from mirfusion.experiments import ScoreBranch, ScoreDatasetBuilder, grouped_kfold
+from mirfusion.matching import DTWMatcher
+from mirfusion.storage import ParquetScoreRepository
+
+folds = grouped_kfold(dataset.tracks(), n_splits=5, seed=42)
+# Mapeamentos track_id -> RepresentationArtifact, extraídos uma única vez.
+branches = [
+    ScoreBranch("mfcc", DTWMatcher(), mfcc_artifacts),
+    ScoreBranch("chroma", DTWMatcher(), chroma_artifacts),
+]
+table = ScoreDatasetBuilder().build("baseline-001", folds, branches)
+repository = ParquetScoreRepository()
+repository.save(table, Path("results/baseline-001/scores.parquet"))
+restored = repository.load(Path("results/baseline-001/scores.parquet"))
+```
+
+`ScoreDatasetBuilder` não lê áudio nem chama extractors; recebe artefatos prontos
+e matchers pelo contrato `Matcher`. Trocar ou remover branches não altera o
+protocolo. Dados ausentes e folds inválidos são rejeitados antes do matching.
+No gerador MFCC/Chroma, artefatos são reutilizados entre pares e folds em memória.
+O novo runner MFCC SSM usa o repositório NumPy persistente descrito abaixo; sua
+integração no gerador tradicional permanece futura.
+
+`ScoreTable` valida completude, ausência de duplicatas e self-matches, labels,
+IDs de obra, tamanho da galeria e semântica dos scores por branch. Cada registro
+contém `experiment_id` (na tabela persistida), `fold_id`, `split`, `branch`,
+`query_id`, `candidate_id`, `query_work_id`, `candidate_work_id`, `representation`,
+`matcher`, `raw_score`, `higher_is_better`, `label`, `gallery_size` e metadados
+JSON do score. O label é 1 exatamente quando as duas faixas têm o mesmo work_id.
+
+O contrato `ScoreRepository` permanece independente de formato. O adaptador
+`ParquetScoreRepository` usa PyArrow diretamente, sem Pandas, e inclui no mesmo
+arquivo schema versionado, seed, IDs efetivos de treino/teste, timestamp UTC,
+versão de PyArrow e metadados do experimento. A releitura valida novamente o
+protocolo e a tabela. A gravação local publica o arquivo completo atomicamente
+e recusa sobrescrever um resultado existente. Esta primeira versão materializa
+scores e tabela Arrow em memória; não é uma implementação de streaming.
+
+Para reproduzir um teste pequeno com áudios reais, há um script de composição
+sequencial (a execução de experimentos por YAML continua futura):
+
+```bash
+python scripts/generate_scores.py \
+  --experiment-id scores-smoke \
+  --output results/scores-smoke/scores.parquet \
+  --n-splits 2 --max-works 4 --duration-seconds 10 --matcher dtw
+```
+
+Esse comando extrai MFCC e Chroma uma vez por faixa, gera 96 registros e verifica
+a igualdade após salvar/reler o arquivo. O script registra configuração,
+fonte/versão do dataset, faixas e obras selecionadas, caminhos relativos,
+checksums dos áudios, recorte efetivo, exclusões por seleção e estado do Git.
+Recortes e subconjuntos servem para integração; esse resultado não é uma
+avaliação científica completa. Sem as opções de recorte/seleção, usa gravações
+completas e todas as obras. A escolha de `--matcher cosine_mean` ou `--matcher dtw` é obrigatória; DTW
+permanece sujeito a `max_cells`, descrito acima. `--representations mfcc` permite
+gerar somente uma branch. Nenhum normalizador ou modelo é treinado pelo script;
+validação interna agrupada será necessária antes de ajustar hiperparâmetros
+de fusão mantendo os folds externos de teste isolados.
+
+
+## Baselines de retrieval: rankings e avaliação
+
+A avaliação consome `scores.parquet` e não lê áudio nem extrai features. Cada
+branch é avaliada individualmente, sem normalização ou fusão. Por padrão usa
+somente `test`, com a mesma galeria completa registrada no protocolo dos scores.
+
+```bash
+python scripts/evaluate_scores.py results/scores-smoke/scores.parquet \
+  --output results/baseline-smoke
+```
+
+Para gerar e avaliar baselines com todas as 160 gravações completas do Covers80,
+cinco folds e cosseno sobre média temporal explicitamente selecionado:
+
+```bash
+python scripts/generate_scores.py \
+  --experiment-id baseline-cosine-full \
+  --output results/baseline-cosine-full/scores.parquet \
+  --matcher cosine_mean
+python scripts/evaluate_scores.py results/baseline-cosine-full/scores.parquet \
+  --output results/baseline-cosine-full/evaluation
+```
+
+`RankingBuilder` ordena cosseno em ordem decrescente e distância DTW em ordem
+crescente, sem alterar os scores. Empates exatos usam `candidate_id` em ordem
+lexicográfica crescente, sem consultar labels. Esse desempate determinístico
+pode afetar métricas em presença de empates e fica registrado no relatório.
+
+`RetrievalEvaluator` recebe rankings prontos pelo contrato `Evaluator`:
+
+- AP: soma das precisões nas posições relevantes, dividida pelo total de
+  relevantes na galeria completa. MAP é a média de AP por query.
+- RR: inverso da posição do primeiro relevante. MRR é a média de RR por query.
+- Recall@K: relevantes encontrados nas primeiras K posições divididos pelo
+  total de relevantes da query; não é apenas um indicador de acerto. Quando
+  K excede a galeria, usa todos os candidatos.
+
+Rankings vazios, incompletos, sem relevantes, duplicados ou com self-match são
+rejeitados. Comparações entre branches exigem as mesmas queries e galerias.
+As métricas globais são médias por query, não médias sem ponderação dos folds;
+com folds de tamanhos diferentes essas agregações podem divergir. Treino e teste
+nunca são agregados juntos. `--split train` permite inspecionar treino em uma
+saída separada, sem alterar a avaliação padrão.
+
+A saída contém:
+
+- `rankings.parquet`: posições a partir de 1, scores brutos, labels, IDs de
+  query/candidato e obra, branch, fold, split, tamanho da galeria, direção,
+  representação, matcher e metadados originais dos scores.
+- `metrics.json`: AP/RR/Recall por query, MAP/MRR/Recall por fold e por branch,
+  contagens de queries/relevantes, convenções de avaliação, folds, metadados
+  do experimento de origem, caminho e SHA-256 do Parquet original e estado Git.
+
+O diretório de saída deve ser novo; resultados existentes não são sobrescritos.
+Falhas de escrita removem o diretório recém-criado. Rankings e relatórios são
+materializados em memória. A execução por YAML e a CLI unificada continuam futuras.
+
+No Covers80 há somente um relevante por query: AP e RR coincidem nesse caso,
+e Recall@K coincide com acerto no top K. Cada fold padrão tem 32 queries de teste
+e 31 candidatos por query; resultados dependem dessa galeria e não equivalem
+à avaliação contra todas as outras 159 gravações. Cosseno sobre médias temporais
+é um baseline simples que descarta a ordem temporal e não implementa invariância
+à transposição. Os resultados não demonstram, por si, generalização a outros datasets.
+
+## Protocolo de referência Covers80 e auditoria LabROSA
+
+O protocolo `list1_to_list2` avalia as 80 queries de list1 contra todos os 80
+candidatos de list2, sem treino. `list2_to_list1` avalia a direção inversa
+separadamente. O protocolo padrão de CV agrupada permanece `grouped_kfold`.
+
+```bash
+python scripts/generate_scores.py \
+  --protocol list1_to_list2 \
+  --experiment-id baseline-list1-to-list2 \
+  --output results/baseline-list1-to-list2/scores.parquet \
+  --matcher cosine_mean
+python scripts/evaluate_scores.py results/baseline-list1-to-list2/scores.parquet \
+  --output results/baseline-list1-to-list2/evaluation
+python scripts/validate_labrosa_reference.py \
+  --output results/labrosa-audit/audit.json
+```
+
+Os dois primeiros comandos executam nosso baseline de cosseno com média temporal;
+não implementam o algoritmo de Ellis/Cotton. O terceiro audita a referência local,
+sem executar MATLAB/Octave. O Parquet cross-list usa schema version 2; tabelas
+anteriores de CV, version 1, continuam suportadas. Em cross-list `fold_id=0`
+representa uma unidade de avaliação, não CV; o relatório registra essa semântica,
+listas completas e ausência de treino. `--split train` é rejeitado.
+
+Na verificação local, o código distribuído se identifica como próximo de MIREX2006;
+a matriz histórica possui duas entradas incompatíveis com as listas corrigidas
+(Little Wing/Lodi). A importação rejeita essas diferenças. MATLAB/Octave não
+estão disponíveis no PATH e mp3read.m não consta no pacote: o método original
+não foi reexecutado. O harness MATLAB preparado permanece não validado em runtime.
+
+Veja [procedimento, evidências e critérios de reprodução](docs/validation/labrosa-reference.md).
+
+A [comparação com tabelas da literatura](docs/validation/comparacao-literatura-covers80.md)
+reúne resultados publicados de Chroma, MFCC e fusão no Covers80, junto dos nossos
+baselines no protocolo 80×80, distinguindo métodos e condições de avaliação.
+
+
+## Investigação do baseline MFCC
+
+O resultado de 1/80 corresponde a média temporal e cosseno, não ao matcher DTW
+previsto no esboço YAML. `generate_scores.py` não lê esse YAML e agora exige
+`--matcher` explícito para evitar uma escolha implícita que descarte o tempo.
+Os resultados anteriores permanecem identificados com sua configuração original.
+
+Há um diagnóstico reproduzível que verifica hashes dos áudios/features, a
+proveniência dos scores, os rankings por cálculo independente e a extração atual
+contra librosa em três faixas. Ele também executa controles de C0, agregação,
+normalização por gravação, DTW e embaralhamento temporal:
+
+```bash
+python scripts/diagnose_mfcc.py \
+  --output results/mfcc-diagnosis
+```
+
+O comando reutiliza os NPZ da validação completa em
+`results/mfcc-validation-2026-10-06` e os scores do protocolo 80×80 em
+`results/baseline-list1-to-list2-2026-11-03`, ambos locais e não versionados.
+`--feature-run`, `--scores` e `--dataset-root` permitem informar outros caminhos
+compatíveis. Não ignora inconsistências de checksum/configuração nem sobrescreve
+saídas. Os controles são exploratórios no teste já observado; não selecionam um
+novo baseline oficial ou reproduzem um artigo.
+
+Veja [diagnóstico e evidências](docs/validation/investigacao-mfcc.md).
+
+
+## MFCC por autossimilaridade e alinhamento local
+
+Há uma nova branch `mfcc_ssm`, baseada em Tralie/Bendich (2015), com janelas
+longas de MFCC, blocos de batidas, autossimilaridade e alinhamento local. Ela
+preserva o MFCC tradicional e não usa a média temporal do baseline anterior.
+A configuração publicada B=14, d=100 e κ=0,1 é fixa no script:
+
+```bash
+python scripts/run_mfcc_ssm.py \
+  --experiment-id mfcc-ssm-tralie2015 \
+  --output results/mfcc-ssm-tralie2015 \
+  --workers 3 --max-cells 32000000
+```
+
+Executa áudio completo no protocolo 80×80, reutilizando o builder, ranking e
+avaliador existentes. Extractor e matcher são independentes. `--workers` governa
+somente a extração na camada de execução; o default é sequencial.
+
+Representações ficam em cache NPY+JSON com checksum e chaves que incluem áudio,
+configuração, versões e código concreto. Scores por par têm checkpoints. Para
+retomar, usar nova saída com o mesmo cache. O diretório final registra manifesto,
+snapshot do código, scores, rankings, métricas e conclusão. `execution.json` só
+é escrito ao terminar toda a avaliação.
+
+É uma implementação baseada no artigo, com escolhas explícitas de beat tracker,
+MFCC, interpolação e precisão; não se presume reprodução exata do número
+publicado. Veja [algoritmos, testes e diferenças](docs/representations/mfcc-ssm.md).
+
+A execução completa da branch MFCC SSM obteve **34/80 (42,50%)**, contra
+42/80 (52,50%) na configuração publicada de referência. As 6.400 comparações,
+os rankings e as métricas foram conferidos independentemente. Resultados locais
+em `results/mfcc-ssm-tralie2015-2026-11-04-resume/evaluation/metrics.json`.
+Não se declara reprodução exata do resultado do artigo.
+
+A [auditoria do código original de 2015](docs/validation/auditoria-mfcc-ssm-2026-11-04.md)
+identificou divergências no cálculo do MFCC, nas SSMs, nos vizinhos e nas bordas
+do alinhamento. O resultado34/80 permanece válido para a adaptação local; ainda
+não há nova execução que quantifique o efeito de corrigir essas divergências.
+
+## Chroma temporal com transposição e alinhamento local
+
+A branch `beat_chroma_cqt` conserva o Chroma CQT existente e adiciona blocos
+sincronizados por batidas. O matcher `chroma_local_alignment` estima a
+transposição tonal global (OTI), compara blocos por cosseno e aplica alinhamento
+local. Essa branch não reduz a gravação inteira a uma média.
+
+```bash
+python scripts/run_chroma_alignment.py \
+  --experiment-id chroma-alignment \
+  --output results/chroma-alignment \
+  --workers 3
+```
+
+Parâmetros fixos: 20 batidas por bloco, duas observações por batida, três priors
+de tempo e κ=0,1. Usa o mesmo protocolo completo 80×80, sem recortes, e mantém
+os resultados antigos separados. Cache e checkpoints permitem retomada em uma
+nova saída. `--max-works 4` serve somente para verificar custo e integração.
+
+É uma adaptação de estratégias tonais da literatura com CQT, não uma reprodução
+exata de HPCP ou do sistema de Ellis/Cotton. Veja
+[configuração, testes e limitações](docs/representations/beat-chroma.md).
+
+Resultado da avaliação completa: **Chroma temporal 43/80 (53,75%)**, contra
+13/80 (16,25%) com média+cosseno, nas mesmas queries/candidatos. MAP/MRR passou
+de 0,260335 para 0,585187. Execução: 234,5 s, com rankings e métricas conferidos
+independentemente. Artefatos em
+`results/chroma-alignment-full-2026-11-04/evaluation/metrics.json`.
