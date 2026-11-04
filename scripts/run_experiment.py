@@ -1,22 +1,13 @@
-"""Executa um experimento completo a partir de YAML, com cache e CV agrupada."""
+"""Atalho compatível para mirfusion experiment run."""
 
-import argparse
-import logging
-from pathlib import Path
+import sys
 
-from mirfusion.experiments.builder import PipelineBuilder
-from mirfusion.experiments.config import ExperimentConfig
+from mirfusion.cli.main import main as cli_main
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("config", type=Path)
-    parser.add_argument("--output", type=Path, help="Diretório novo; por padrão gera ID único em storage.results_dir.")
-    args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    result = PipelineBuilder(ExperimentConfig.load(args.config)).build().run(args.output)
-    logging.info("results id=%s metrics=%s", result.experiment_id, result.metrics)
+def main() -> int:
+    return cli_main(['experiment', 'run'] + sys.argv[1:])
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

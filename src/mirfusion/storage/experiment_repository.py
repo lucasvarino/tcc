@@ -2,12 +2,12 @@
 
 from pathlib import Path
 import shutil
-import subprocess
 from typing import Any
 
 import yaml
 
 from mirfusion.orchestration.checkpoints import file_hash, save_json
+from mirfusion.orchestration.runtime import source_files, git_state
 
 
 class FilesystemExperimentRepository:
@@ -19,29 +19,16 @@ class FilesystemExperimentRepository:
         try:
             (directory / "config.yaml").write_text(yaml.safe_dump(configuration, sort_keys=False), encoding="utf-8")
             save_json(directory / "manifest.json", manifest)
-            sources = [*sorted((self.project_root / "src/mirfusion").rglob("*.py")),
-                       self.project_root / "pyproject.toml", self.project_root / "scripts/run_experiment.py",
-                       self.project_root / "scripts/run_ablation.py"]
+            sources = source_files(self.project_root)
             hashes = {}
-            for source in sources:
-                if not source.is_file():
-                    continue
-                relative = source.relative_to(self.project_root)
-                hashes[str(relative)] = file_hash(source)
+            for relative, source in sources.items():
+                hashes[relative] = file_hash(source)
                 target = directory / "source_snapshot" / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, target)
-                if file_hash(target) != hashes[str(relative)]:
+                if file_hash(target) != hashes[relative]:
                     raise RuntimeError("Código alterado durante o snapshot.")
-            def git(*args: str) -> str | None:
-                try:
-                    run = subprocess.run(["git", *args], cwd=self.project_root, capture_output=True, text=True, check=False)
-                    return run.stdout.strip() if run.returncode == 0 else None
-                except OSError:
-                    return None
-            status = git("status", "--porcelain")
-            return {"source_hashes": hashes, "git_commit": git("rev-parse", "HEAD"),
-                    "git_dirty": bool(status) if status is not None else None}
+            return {"source_hashes": hashes, **git_state(self.project_root)}
         except BaseException:
             self.rollback(directory)
             raise

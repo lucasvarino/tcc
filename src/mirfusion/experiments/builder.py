@@ -13,6 +13,7 @@ from mirfusion.evaluation.registry import EVALUATOR_REGISTRY
 from mirfusion.fusion.registry import NORMALIZER_REGISTRY
 from mirfusion.matching.registry import MATCHER_REGISTRY, MATCHER_CONFIG_REGISTRY
 from mirfusion.orchestration.checkpoints import digest, file_hash
+from mirfusion.orchestration.runtime import runtime_root, package_directory
 from mirfusion.orchestration.pipeline import ExperimentPipeline, RepresentationBranch
 from mirfusion.preprocessing import AudioLoader
 from mirfusion.preprocessing.experiment import ExperimentPreprocessor
@@ -49,7 +50,8 @@ class PipelineBuilder:
     def build(self) -> "ExperimentRunner":
         from .runner import ExperimentRunner
         config = self.config
-        project = Path(__file__).resolve().parents[3]
+        project = runtime_root()
+        package = package_directory()
         versions = {name: version(name) for name in ("numpy", "scipy", "librosa", "numba", "soundfile", "pyarrow", "PyYAML", "scikit-learn", "joblib")}
         versions["python"] = sys.version
         if config.dataset_name not in DATASET_REGISTRY:
@@ -60,9 +62,9 @@ class PipelineBuilder:
             raise ValueError(f"Avaliador desconhecido: {config.evaluation_type}")
         evaluator = EVALUATOR_REGISTRY[config.evaluation_type](metrics=config.metrics)
         # Somente código de representações/preprocessing invalida o cache de features.
-        feature_sources = [*sorted((project / "src/mirfusion/representations").rglob("*.py")),
-                           *sorted((project / "src/mirfusion/preprocessing").rglob("*.py")),
-                           project / "src/mirfusion/domain/models/audio.py", project / "src/mirfusion/domain/models/representation.py"]
+        feature_sources = [*sorted((package / "representations").rglob("*.py")),
+                           *sorted((package / "preprocessing").rglob("*.py")),
+                           package / "domain/models/audio.py", package / "domain/models/representation.py"]
         feature_code_hash = digest({str(p.relative_to(project)): file_hash(p) for p in feature_sources})
         feature_versions = {name: versions[name] for name in ("numpy", "scipy", "librosa", "numba", "soundfile", "python")}
         branches = []

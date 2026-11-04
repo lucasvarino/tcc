@@ -64,6 +64,63 @@ Para executar os testes diretamente a partir do código, sem instalar o pacote:
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
+## CLI unificada
+
+A instalação do pacote registra o comando `mirfusion`. Para atualizar uma
+instalação editável após mudanças nos entry points:
+
+```bash
+python -m pip install -e .
+mirfusion --help
+mirfusion --version
+```
+
+Comandos principais:
+
+```bash
+# Pipeline completo, com saída automática identificada por execução.
+mirfusion experiment run experiment_config.yaml
+
+# Estudo de ablação, com uma única fonte compartilhada de scores.
+mirfusion ablation run configs/ablation_smoke.yaml
+
+# Nova fusão sobre scores brutos já calculados.
+mirfusion fusion run results/meu-experimento/raw_scores.parquet \
+  configs/fusion_baseline_mean.yaml --output results/nova-fusao
+
+# Rankings e métricas a partir de uma tabela de scores existente.
+mirfusion evaluate results/meu-experimento/scores.parquet --output results/nova-avaliacao
+```
+
+`python -m mirfusion` aceita os mesmos subcomandos e opções. Cada nível oferece
+`--help`, por exemplo `mirfusion fusion run --help`. Experimentos e ablações
+aceitam `--output` opcional e geram um ID único em `storage.results_dir` por
+padrão. Fusão e avaliação exigem `--output`. Diretórios existentes são recusados.
+Os caminhos dos argumentos são relativos ao diretório do comando; caminhos
+internos do YAML continuam relativos ao próprio arquivo.
+
+`evaluate` usa somente o teste por padrão. A opção explícita `--split train`
+avalia os rankings de treino separadamente. O comando preserva protocolos
+cross-list quando presentes na tabela e registra hash e leitura sobre o mesmo
+snapshot do Parquet. `fusion run` também grava uma cópia YAML que pode ser
+reutilizada como configuração, além do `config.json` anterior.
+
+Erros de sintaxe, configuração ou acesso a arquivos retornam código 2; outras
+falhas de execução retornam 1 e interrupções pelo teclado retornam 130. Para
+obter logs de debug e o traceback de uma falha de execução, use a opção global
+antes do subcomando:
+
+```bash
+mirfusion --debug experiment run experiment_config.yaml
+```
+
+Os scripts `run_experiment.py`, `run_fusion.py`, `run_ablation.py` e
+`evaluate_scores.py` em `scripts/` permanecem como atalhos para a mesma CLI e
+preservam seus argumentos anteriores. Os algoritmos científicos e serviços de
+aplicação continuam nos módulos do pacote. Os comandos instalados também
+funcionam fora do checkout; os snapshots se adaptam ao layout do pacote instalado.
+O argparse da biblioteca padrão atende a CLI sem dependências adicionais.
+
 ## Estrutura
 
 ```text
@@ -224,12 +281,12 @@ o cache NumPy e o runner preservam esses hashes e a identidade do áudio.
 
 ## Próxima etapa
 
-Reunir os scripts em uma CLI `mirfusion`. Os estudos de ablação genéricos já
-aceitam combinações e estratégias declaradas por YAML. A representação neural fica para a última
-etapa, conforme a ordem atual do projeto. O builder e o runner gerais já estão
-implementados; `experiment_config.yaml` descreve um experimento tradicional
-executável. Os YAMLs de `configs/fusion_*.yaml` continuam disponíveis para
-experimentos de fusão sobre scores prontos, sem processamento de áudio.
+Adicionar a representação neural pré-treinada e congelada, mantida como última
+etapa de implementação. O builder, o runner geral, a ablação genérica e a CLI
+unificada estão disponíveis. A rodada completa de 26 condições pelo executor
+genérico ainda é uma pendência de validação experimental. Os YAMLs de
+`configs/fusion_*.yaml` continuam disponíveis para experimentos sobre scores
+prontos, sem processamento de áudio.
 
 ## MFCC
 
@@ -438,7 +495,7 @@ branch é avaliada individualmente, sem normalização ou fusão. Por padrão us
 somente `test`, com a mesma galeria completa registrada no protocolo dos scores.
 
 ```bash
-python scripts/evaluate_scores.py results/scores-smoke/scores.parquet \
+mirfusion evaluate results/scores-smoke/scores.parquet \
   --output results/baseline-smoke
 ```
 
@@ -450,7 +507,7 @@ python scripts/generate_scores.py \
   --experiment-id baseline-cosine-full \
   --output results/baseline-cosine-full/scores.parquet \
   --matcher cosine_mean
-python scripts/evaluate_scores.py results/baseline-cosine-full/scores.parquet \
+mirfusion evaluate results/baseline-cosine-full/scores.parquet \
   --output results/baseline-cosine-full/evaluation
 ```
 
@@ -507,7 +564,7 @@ python scripts/generate_scores.py \
   --experiment-id baseline-list1-to-list2 \
   --output results/baseline-list1-to-list2/scores.parquet \
   --matcher cosine_mean
-python scripts/evaluate_scores.py results/baseline-list1-to-list2/scores.parquet \
+mirfusion evaluate results/baseline-list1-to-list2/scores.parquet \
   --output results/baseline-list1-to-list2/evaluation
 python scripts/validate_labrosa_reference.py \
   --output results/labrosa-audit/audit.json
@@ -655,7 +712,7 @@ usando os labels. O ajuste realizado no treino é o dos normalizadores por branc
 Exemplo sobre a tabela completa já existente de MFCC/Chroma com cosseno:
 
 ```bash
-python scripts/run_fusion.py \
+mirfusion fusion run \
   results/baseline-cosine-full-2026-11-03/scores.parquet \
   configs/fusion_baseline_mean.yaml \
   --output results/fusion-baseline-mean
@@ -698,9 +755,9 @@ Os caminhos no YAML de preparação são relativos ao próprio arquivo.
 ```bash
 python scripts/build_cached_scores.py configs/cached_traditional_scores.yaml \
   --output results/traditional-grouped
-python scripts/run_fusion.py results/traditional-grouped/scores.parquet \
+mirfusion fusion run results/traditional-grouped/scores.parquet \
   configs/fusion_mean.yaml --output results/traditional-mean
-python scripts/run_fusion.py results/traditional-grouped/scores.parquet \
+mirfusion fusion run results/traditional-grouped/scores.parquet \
   configs/fusion_weighted.yaml --output results/traditional-weighted
 ```
 
@@ -817,7 +874,7 @@ falham antes da persistência. O balanceamento é opcional e não é calibraçã
 probabilística para a prevalência de avaliação.
 
 ```bash
-python scripts/run_fusion.py \
+mirfusion fusion run \
   results/combinations-full-2026-11-04/scores.parquet \
   configs/fusion_logistic.yaml \
   --output results/fusion-logistic-nested-v1
@@ -904,13 +961,13 @@ sequencial e não contém condicionais por representação ou estratégia concre
 
 ```bash
 # Integração: oito obras e recortes explícitos de 10 segundos.
-python scripts/run_experiment.py configs/experiment_smoke.yaml
+mirfusion experiment run configs/experiment_smoke.yaml
 
 # Áudio integral do Covers80, MFCC/Chroma + cosseno e regressão logística.
-python scripts/run_experiment.py experiment_config.yaml
+mirfusion experiment run experiment_config.yaml
 
 # Também é possível escolher um diretório novo explicitamente.
-python scripts/run_experiment.py experiment_config.yaml --output results/experimento-novo
+mirfusion experiment run experiment_config.yaml --output results/experimento-novo
 ```
 
 Sem `--output`, a execução gera um ID com nome, horário UTC e sufixo aleatório
@@ -1027,13 +1084,13 @@ e galerias completos. Não há escolha automática da combinação pelo teste.
 
 ```bash
 # Integração: experimento-base pequeno, cinco condições.
-python scripts/run_ablation.py configs/ablation_smoke.yaml
+mirfusion ablation run configs/ablation_smoke.yaml
 
 # Scores completos existentes: quatro baselines e 22 fusões.
-python scripts/run_ablation.py configs/ablation_traditional_scores.yaml
+mirfusion ablation run configs/ablation_traditional_scores.yaml
 
 # Saída opcional explícita, sempre em diretório novo.
-python scripts/run_ablation.py configs/ablation_smoke.yaml --output results/ablacao-nova
+mirfusion ablation run configs/ablation_smoke.yaml --output results/ablacao-nova
 ```
 
 A configuração aceita exatamente uma fonte, com caminho relativo ao YAML:
@@ -1172,3 +1229,16 @@ o estudo com extração/matching únicos está em
 `results/ablation-generic-smoke-2026-11-04/`. O plano completo de quatro
 representações com média e regressão foi validado com 26 condições; essa rodada
 completa não foi executada nesta entrega.
+
+
+Validação da CLI em 2026-11-04: 221 testes aprovados, cobrindo ajuda/versão,
+argumentos inválidos, mensagens de erro, debug, compatibilidade dos scripts e
+execução no layout instalado sem checkout. O console `mirfusion` foi registrado
+com instalação editável; um wheel também foi construído e instalado
+isoladamente, executando fusão e snapshots fora do checkout.
+A ablação pequena do Covers80 foi repetida pela CLI com cinco condições e
+32 artefatos em cache; scores brutos e métricas coincidiram com o executor
+anterior. Fusão, avaliação e wheel produziram resultados equivalentes. Controles
+em `results/cli-package-validation-2026-11-04/validation.json` e
+`results_validation.json`; artefatos em `results/cli-ablation-smoke-2026-11-04/`,
+`results/cli-fusion-smoke-2026-11-04/` e `results/cli-evaluation-smoke-2026-11-04/`.

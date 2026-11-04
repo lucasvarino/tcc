@@ -9,6 +9,7 @@ import tempfile
 from mirfusion.domain.models import ScoreTable
 from mirfusion.evaluation import RetrievalEvaluator
 from mirfusion.orchestration.checkpoints import file_hash
+from mirfusion.orchestration.runtime import runtime_root
 from mirfusion.ranking import RankingBuilder
 from mirfusion.storage import ParquetScoreRepository, FilesystemEvaluationRepository
 from mirfusion.storage.ablation_repository import FilesystemAblationReportRepository
@@ -57,7 +58,7 @@ class AblationBuilder:
                 "effective_configuration": runner.pipeline.configuration})
         else:
             raise ValueError(f"Fonte de ablação desconhecida: {config.source_type}")
-        project = Path(__file__).resolve().parents[3]
+        project = runtime_root()
         return AblationRunner(config, source, score_repository=repository, model_repository=FilesystemModelRepository(),
             evaluation_repository=FilesystemEvaluationRepository(), experiment_repository=FilesystemExperimentRepository(project),
             report_repository=FilesystemAblationReportRepository(), evaluator=evaluator, ranking_builder=RankingBuilder())

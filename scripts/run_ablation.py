@@ -1,22 +1,13 @@
-"""Executa um estudo de ablação declarado por YAML sobre scores compartilhados."""
+"""Atalho compatível para mirfusion ablation run."""
 
-import argparse
-import logging
-from pathlib import Path
+import sys
 
-from mirfusion.experiments.ablation_builder import AblationBuilder
-from mirfusion.experiments.ablation_config import AblationConfig
+from mirfusion.cli.main import main as cli_main
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("config", type=Path)
-    parser.add_argument("--output", type=Path, help="Diretório novo; por padrão gera ID em storage.results_dir.")
-    args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    result = AblationBuilder(AblationConfig.load(args.config)).build().run(args.output)
-    logging.info("ablation_completed study=%s conditions=%d output=%s", result.study_id, result.condition_count, result.output_directory)
+def main() -> int:
+    return cli_main(['ablation', 'run'] + sys.argv[1:])
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
