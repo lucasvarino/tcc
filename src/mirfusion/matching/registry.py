@@ -11,3 +11,16 @@ MATCHER_REGISTRY = {
     "cosine": CosineSimilarityMatcher,
     "dtw": DTWMatcher,
 }
+
+
+from .cosine import CosineConfig
+from .dtw import DTWConfig
+from .chroma_alignment import ChromaAlignmentConfig
+from .local_alignment import LocalAlignmentConfig
+
+MATCHER_CONFIG_REGISTRY = {
+    "cosine": CosineConfig,
+    "dtw": DTWConfig,
+    "chroma_local_alignment": ChromaAlignmentConfig,
+    "ssm_local_alignment": LocalAlignmentConfig,
+}

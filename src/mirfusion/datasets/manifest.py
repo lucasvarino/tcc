@@ -1,5 +1,6 @@
 """Leitura de um manifesto JSON com caminhos relativos ao diretório de áudio."""
 
+from copy import deepcopy
 import json
 import hashlib
 from pathlib import Path
@@ -17,6 +18,7 @@ class ManifestDataset:
 
     def __init__(self, manifest_path: Path, root: Path) -> None:
         root = root.resolve()
+        self.resolved_params = {"manifest_path": str(manifest_path.resolve())}
         document = json.loads(manifest_path.read_text(encoding="utf-8"))
         self._load_document(document, root)
 
@@ -65,6 +67,11 @@ class ManifestDataset:
             tracks.append(Track(record["track_id"], path, record["work_id"], metadata))
         self._tracks = tuple(tracks)
         self._document = document
+
+    @property
+    def manifest_metadata(self) -> dict:
+        """Fonte, versão, listas e exclusões sem expor a lista de faixas mutável."""
+        return deepcopy({key: value for key, value in self._document.items() if key != "tracks"})
 
     def save_manifest(self, path: Path) -> None:
         """Salva o manifesto preservando metadados de origem e caminhos relativos.

@@ -1,15 +1,19 @@
 experiment:
-  name: mfcc_neural_logreg
+  name: traditional_logistic
   seed: 42
 
 dataset:
   name: covers80
-  root: data/covers80
+  root: data/covers80/covers32k
 
 preprocessing:
-  sample_rate: 22050
+  sample_rate: null  # preservar a taxa nativa
   mono: true
-  normalize_amplitude: true
+  normalize_amplitude: false
+
+protocol:
+  type: grouped_kfold
+  n_splits: 5
 
 representations:
   mfcc:
@@ -20,25 +24,19 @@ representations:
         n_mfcc: 20
         hop_length: 512
     matcher:
-      type: dtw
-
+      type: cosine
+      params:
+        pooling: mean
   chroma:
-    enabled: false
+    enabled: true
     extractor:
       type: chroma_cqt
       params:
         hop_length: 512
     matcher:
-      type: dtw
-
-  neural:
-    enabled: true
-    extractor:
-      type: neural_embedding
-      params:
-        model: "mert-base"
-    matcher:
       type: cosine
+      params:
+        pooling: mean
 
 score_processing:
   normalization:
@@ -47,12 +45,19 @@ score_processing:
 fusion:
   strategy: logistic_regression
   params:
-    C: 1.0
     max_iter: 1000
+    random_state: 42
+  selection:
+    n_splits: 3
+    seed: 42
+    param_grid:
+      C: [0.01, 0.1, 1.0, 10.0]
 
 evaluation:
-  metrics:
-    - map
-    - mrr
-    - recall_at_1
-    - recall_at_10
+  type: retrieval
+  metrics: [map, mrr, recall_at_1, recall_at_5, recall_at_10]
+
+storage:
+  cache_dir: artifacts/experiment-representations
+  results_dir: results
+  max_cache_bytes: 268435456

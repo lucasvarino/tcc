@@ -33,6 +33,10 @@ MRR e Recall@1/5/10 por query e fold. Normalização de scores ajustada no trein
 de cada fold, média e média ponderada estão disponíveis sobre Parquet existente,
 com configuração YAML, persistência dos modelos por fold e recarga validada.
 Regressão logística com seleção interna agrupada por obra também está disponível.
+`PipelineBuilder` compõe o experimento completo por YAML; `ExperimentRunner`
+executa preprocessing, extração com cache, matching, fusão opcional, ranking e
+avaliação com persistência e snapshots. Datasets e componentes são registrados
+fora do runner.
 
 ## Desenvolvimento
 
@@ -116,8 +120,11 @@ prepared_audio = CanonicalPreprocessor(config).process(audio)
 
 A conversão para mono precede a normalização; silêncio permanece silêncio.
 As operações preservam a duração, a taxa e o áudio de entrada. O checksum
-continua identificando o arquivo original; um futuro cache deve considerar
-também a configuração de preprocessing. Reamostragem ainda não foi implementada.
+continua identificando o arquivo original. O runner inclui a configuração de
+preprocessing nas chaves de cache. `ExperimentPreprocessor` permite recorte
+explícito, reamostragem polifásica com SciPy, conversão mono e normalização por
+pico; `sample_rate: null` preserva a taxa nativa. Reamostrar não recupera
+informação ausente no áudio original.
 
 ## Manifesto local
 
@@ -148,8 +155,8 @@ Grupos com uma única gravação são aceitos e têm referências vazias; o futu
 protocolo de avaliação deverá decidir como tratar queries sem positivos.
 Checksums SHA-256 são verificados quando presentes nos registros. O método
 `save_manifest(path)` salva o documento para reutilização com a mesma raiz
-de áudio ou uma nova localização dos mesmos arquivos. Splits ainda não foram
-implementados.
+de áudio ou uma nova localização dos mesmos arquivos. O runner geral persiste os
+splits agrupados efetivamente usados em seu próprio `manifest.json`.
 
 ## Dataset planejado
 
@@ -213,19 +220,16 @@ o extractor não calcula similaridade nem fusão.
 O produtor do artefato deve preservar o `track_id` e checksum do áudio de origem
 e calcular `extractor_config_hash` a partir da configuração completa, incluindo
 preprocessing canônico e específico. O modelo não calcula nem verifica os hashes;
-cache e persistência serão implementados posteriormente.
+o cache NumPy e o runner preservam esses hashes e a identidade do áudio.
 
 ## Próxima etapa
 
-A regressão logística e a seleção interna agrupada por obra estão implementadas
-sobre as tabelas de scores existentes. A próxima etapa é adicionar uma
-representação neural pré-treinada e congelada, com preprocessing específico e
-cache de embeddings. A execução das quatro branches tradicionais e de 39 fusões
-no Covers80 completo foi concluída e auditada no protocolo agrupado.
-Reamostragem específica continua pendente.
-O arquivo `experiment_config.yaml` é um esboço do pipeline completo; seu builder,
-runner geral, representação neural e CLI unificada ainda não estão implementados.
-O executor de fusão usa os YAMLs específicos de `configs/fusion_*.yaml`.
+Generalizar os estudos de ablação para combinações declaradas por YAML e reunir
+os scripts em uma CLI `mirfusion`. A representação neural fica para a última
+etapa, conforme a ordem atual do projeto. O builder e o runner gerais já estão
+implementados; `experiment_config.yaml` descreve um experimento tradicional
+executável. Os YAMLs de `configs/fusion_*.yaml` continuam disponíveis para
+experimentos de fusão sobre scores prontos, sem processamento de áudio.
 
 ## MFCC
 
@@ -532,7 +536,7 @@ baselines no protocolo 80×80, distinguindo métodos e condições de avaliaçã
 ## Investigação do baseline MFCC
 
 O resultado de 1/80 corresponde a média temporal e cosseno, não ao matcher DTW
-previsto no esboço YAML. `generate_scores.py` não lê esse YAML e agora exige
+previsto na configuração. `generate_scores.py` continua independente do YAML geral e exige
 `--matcher` explícito para evitar uma escolha implícita que descarte o tempo.
 Os resultados anteriores permanecem identificados com sua configuração original.
 
@@ -889,3 +893,125 @@ Rodada completa de regressão em 2026-11-04: 11 combinações, 55 modelos por fo
 em `results/logistic-combinations-full-2026-11-04/`, com tabelas em `summary.csv`
 e análise em `report.md`.
 [Gráfico das combinações por regressão logística](docs/validation/combinacoes-regressao-covers80-completo.png).
+
+
+## Experimento completo por YAML
+
+O builder valida nomes e parâmetros de todos os componentes ativos antes da
+extração, carrega o dataset, seleciona obras completas, gera folds por `work_id`
+e injeta os componentes no runner. O runner executa as dependências em ordem
+sequencial e não contém condicionais por representação ou estratégia concreta.
+
+```bash
+# Integração: oito obras e recortes explícitos de 10 segundos.
+python scripts/run_experiment.py configs/experiment_smoke.yaml
+
+# Áudio integral do Covers80, MFCC/Chroma + cosseno e regressão logística.
+python scripts/run_experiment.py experiment_config.yaml
+
+# Também é possível escolher um diretório novo explicitamente.
+python scripts/run_experiment.py experiment_config.yaml --output results/experimento-novo
+```
+
+Sem `--output`, a execução gera um ID com nome, horário UTC e sufixo aleatório
+em `storage.results_dir`. Caminhos dentro do YAML são relativos ao diretório do
+próprio arquivo; o `--output` é relativo ao diretório do comando. A cópia salva de
+`config.yaml` contém caminhos absolutos e parâmetros efetivos dos extractors e
+matchers para permitir replay. Chaves YAML duplicadas, campos desconhecidos e
+parâmetros inválidos são recusados.
+
+```python
+from pathlib import Path
+from mirfusion.experiments.builder import PipelineBuilder
+from mirfusion.experiments.config import ExperimentConfig
+
+runner = PipelineBuilder(ExperimentConfig.load(Path("experiment_config.yaml"))).build()
+result = runner.run()
+# result.experiment_id, result.metrics e caminhos dos artefatos produzidos
+```
+
+Os datasets registrados são `covers80` e `manifest`. Para um manifesto local:
+
+```yaml
+dataset:
+  name: manifest
+  root: ../data/audio
+  params:
+    manifest_path: ../data/manifest.json
+```
+
+`dataset.max_works` seleciona as primeiras obras em ordem lexical, preservando
+todas as versões de cada obra. `preprocessing.duration_seconds` recorta desde o
+início, antes da reamostragem; ambos são controles de integração e a execução é
+marcada como `integration_smoke`. A ordem comum é recorte, reamostragem, mono e
+normalização por pico; cada extractor conserva seu preprocessing específico.
+As durações e taxas originais e processadas ficam no manifesto de representações.
+
+As quatro representações registradas são `mfcc`, `chroma_cqt`, `mfcc_ssm` e
+`beat_chroma_cqt`. Os matchers são `cosine`, `dtw`, `ssm_local_alignment` e
+`chroma_local_alignment`. Para MFCC/Chroma com cosseno, `pooling: mean` deve ser
+explícito; para os métodos temporais, selecione o matcher de alinhamento
+correspondente. Os parâmetros de Chroma do extractor por batidas ficam no objeto
+`extractor.params.chroma`. O limite `max_cells` do DTW continua sendo respeitado;
+o runner não reduz sequências automaticamente.
+
+`enabled: false` remove uma branch do plano. `fusion: null` (ou a ausência da
+seção) avalia somente as representações ativas, inclusive uma representação
+isolada. Para fusão, use `strategy: mean`, `weighted_mean` ou
+`logistic_regression`; a seção opcional `fusion.selection` usa o mesmo protocolo
+interno já documentado. Normalizadores e fusão são sempre ajustados somente no
+treino apropriado. `evaluation.metrics` escolhe MAP, MRR e Recall@1/5/10 por query,
+fold e condição. As galerias são iguais entre baselines e fusão.
+
+Cada execução produz:
+
+```text
+<experiment-id>/
+├── config.yaml
+├── manifest.json                 # fonte, checksums, exclusões e folds efetivos
+├── metadata.json                 # versões, Git, dependências, contagens e métricas
+├── representation_manifest.json  # chaves de cache, shapes e preprocessing efetivo
+├── raw_scores.parquet            # presente quando há fusão
+├── scores.parquet                # baselines e, quando configurada, fusão
+├── models/                       # modelos por fold, quando há fusão
+├── evaluation/
+│   ├── rankings.parquet
+│   └── metrics.json
+└── source_snapshot/
+```
+
+A extração é executada uma vez por gravação/configuração e seus artefatos são
+persistidos em NumPy. A chave inclui identidade da faixa, checksum do áudio,
+nome/versão/configuração efetiva do extractor, preprocessing, versões numéricas
+e hashes do código de representações/preprocessing. Faixas com bytes idênticos
+e IDs distintos mantêm identidades independentes. Trocar apenas matcher, fusão
+ou seleção de hiperparâmetros reutiliza as features. O builder e o runner
+verificam checksums dos áudios; um arquivo alterado após o build exige reconstruir
+o plano. Cache corrompido é recusado. Artefatos produzidos pelos scripts antigos
+permanecem preservados; este runner usa seu próprio namespace de chaves.
+
+O matching reutiliza cada score dirigido entre os folds aplicáveis durante a
+execução. As matrizes de representações são carregadas com LRU limitado por
+`storage.max_cache_bytes`. Scores brutos são persistidos para permitir novas
+fusões com `scripts/run_fusion.py`, sem repetir extração ou matching.
+Diretórios existentes não são sobrescritos. Uma falha remove somente a saída
+incompleta da execução; o cache válido permanece disponível para uma nova tentativa.
+
+Para adicionar representação ou matcher, registre sua classe e o construtor da
+configuração em `EXTRACTOR_REGISTRY`/`EXTRACTOR_CONFIG_REGISTRY` ou
+`MATCHER_REGISTRY`/`MATCHER_CONFIG_REGISTRY`. Configurações são dataclasses e
+construtores recebem essa configuração como primeiro argumento. Novos datasets
+entram em `DATASET_REGISTRY`; novas fusões continuam entrando em `FUSION_REGISTRY`.
+Essas extensões não exigem alteração do runner. O plano expõe `dependencies` para
+inspeção das etapas; não há framework externo de orquestração nem execução paralela.
+
+
+Validação do runner geral em 2026-11-04: 205 testes aprovados. Smoke real de oito
+obras/16 gravações do Covers80, com recortes explícitos de 10 segundos,
+reamostragem de 16 kHz para 22,05 kHz, MFCC + Chroma, dois folds externos e
+regressão logística com seleção interna agrupada. A primeira execução extraiu
+32 artefatos; as repetições reutilizaram os 32, com scores brutos e métricas
+idênticos. Foram conferidos independentemente 448 scores brutos, 48 rankings,
+normalizadores de treino e taxas/durações processadas. Artefatos e auditoria em
+`results/pipeline-smoke-final-2026-11-04/independent_validation.json`. Esses
+recortes validam a integração, não o desempenho científico dos métodos.

@@ -11,6 +11,13 @@ from .metrics import retrieval_metrics
 
 
 class RetrievalEvaluator:
+    def __init__(self, metrics: Sequence[str] | None = None) -> None:
+        names = {"map": "ap", "mrr": "rr", **{f"recall_at_{k}": f"recall_at_{k}" for k in (1, 5, 10)}}
+        requested = tuple(names) if metrics is None else tuple(metrics)
+        if not requested or len(set(requested)) != len(requested) or any(m not in names for m in requested):
+            raise ValueError("Métricas disponíveis: map, mrr, recall_at_1, recall_at_5, recall_at_10.")
+        self.query_metric_names = tuple(names[m] for m in requested)
+
     def evaluate(self, rankings: Sequence[QueryRanking]) -> EvaluationReport:
         rankings = tuple(rankings)
         if not rankings:
@@ -40,7 +47,8 @@ class RetrievalEvaluator:
             labels = [r.label for r in ranking.records]
             queries.append(QueryEvaluation(record.fold_id, record.split, record.branch, score.query_id,
                                            record.query_work_id, record.gallery_size, sum(labels),
-                                           retrieval_metrics(labels)))
+                                           {name: value for name, value in retrieval_metrics(labels).items()
+                                            if name in self.query_metric_names}))
         # Cada branch precisa avaliar o mesmo conjunto de queries/folds/partições.
         populations = defaultdict(set)
         for query in queries:

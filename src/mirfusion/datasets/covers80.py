@@ -71,6 +71,8 @@ class Covers80Dataset(ManifestDataset):
         document = {
             "schema_version": 1,
             "dataset": "covers80",
+            "dataset_version": "covers32k",
+            "source_audio_limitations": "MP3 mono 16 kHz 32 kbps; reamostragem não recupera informação ausente",
             "source": "https://www.ee.columbia.edu/~dpwe/LabROSA/projects/coversongs/covers80/",
             "checksum_algorithm": "sha256",
             "source_lists": [{"path": path.name, "checksum": _checksum(path)} for path in lists],

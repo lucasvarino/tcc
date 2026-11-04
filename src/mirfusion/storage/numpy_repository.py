@@ -12,6 +12,7 @@ import tempfile
 import numpy as np
 
 from mirfusion.domain.models import RepresentationArtifact
+from mirfusion.domain.protocols.repositories import RepresentationRepository
 
 
 def _file_hash(path: Path) -> str:
@@ -67,7 +68,7 @@ class CachedRepresentationMapping(Mapping[str, RepresentationArtifact]):
     Não materializa todas as representações em RAM durante o preflight.
     """
 
-    def __init__(self, keys: Mapping[str, str], repository: NumpyRepresentationRepository,
+    def __init__(self, keys: Mapping[str, str], repository: RepresentationRepository,
                  max_bytes: int = 256 * 1024 ** 2) -> None:
         if type(max_bytes) is not int or max_bytes < 1:
             raise ValueError("max_bytes deve ser inteiro positivo.")

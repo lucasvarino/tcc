@@ -1,0 +1,65 @@
+# Integração com recortes: não é benchmark de desempenho.
+experiment:
+  name: traditional_pipeline_smoke
+  seed: 42
+
+dataset:
+  name: covers80
+  root: ../data/covers80/covers32k
+  max_works: 8
+
+preprocessing:
+  sample_rate: 22050
+  mono: true
+  normalize_amplitude: false
+  duration_seconds: 10
+
+protocol:
+  type: grouped_kfold
+  n_splits: 2
+
+representations:
+  mfcc:
+    extractor:
+      type: mfcc
+      params:
+        n_mfcc: 12
+        n_mels: 40
+        n_fft: 512
+        hop_length: 256
+    matcher:
+      type: cosine
+      params:
+        pooling: mean
+  chroma:
+    extractor:
+      type: chroma_cqt
+      params:
+        n_octaves: 5
+        hop_length: 512
+    matcher:
+      type: cosine
+      params:
+        pooling: mean
+
+score_processing:
+  normalization:
+    type: standard
+
+fusion:
+  strategy: logistic_regression
+  params:
+    max_iter: 1000
+    random_state: 42
+  selection:
+    n_splits: 2
+    seed: 42
+    param_grid:
+      C: [0.1, 1.0]
+
+evaluation:
+  metrics: [map, mrr, recall_at_1, recall_at_5, recall_at_10]
+
+storage:
+  cache_dir: ../artifacts/experiment-representations
+  results_dir: ../results

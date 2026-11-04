@@ -1,5 +1,6 @@
 """Modelos compartilhados pelos componentes da plataforma."""
 
+from .experiment import ExperimentResult
 from .cross_list import CrossListProtocol
 from .fusion import FusionInput
 from .ranking import QueryRanking
@@ -12,7 +13,7 @@ from .score import SimilarityScore
 from .retrieval import RetrievalFold, RetrievalPartition
 from .score_table import ScoreRecord, ScoreTable
 
-__all__ = [
+__all__ = ["ExperimentResult",
     "FusionInput",
     "CrossListProtocol", "QueryRanking", "EvaluationReport", "MetricSummary", "QueryEvaluation",
     "AudioArtifact", "GroundTruth", "RepresentationArtifact", "SimilarityScore", "Track",
