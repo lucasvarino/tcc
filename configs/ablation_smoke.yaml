@@ -1,0 +1,32 @@
+# Integração: herda oito obras e recortes de 10s; não é benchmark.
+study:
+  name: traditional_ablation_smoke
+source:
+  experiment: experiment_smoke.yaml
+ablation:
+  representations: [mfcc, chroma]
+  combinations:
+    min_size: 1
+    max_size: 2
+  fusion_strategies:
+    - mean
+    - strategy: weighted_mean
+      subset_weights:
+        mfcc: 1.0
+        chroma: 1.0
+    - strategy: logistic_regression
+      params:
+        max_iter: 1000
+        random_state: 42
+      selection:
+        n_splits: 2
+        seed: 42
+        param_grid:
+          C: [0.1, 1.0]
+score_processing:
+  normalization:
+    type: standard
+evaluation:
+  metrics: [map, mrr, recall_at_1, recall_at_5, recall_at_10]
+storage:
+  results_dir: ../results

@@ -20,7 +20,8 @@ class FilesystemExperimentRepository:
             (directory / "config.yaml").write_text(yaml.safe_dump(configuration, sort_keys=False), encoding="utf-8")
             save_json(directory / "manifest.json", manifest)
             sources = [*sorted((self.project_root / "src/mirfusion").rglob("*.py")),
-                       self.project_root / "pyproject.toml", self.project_root / "scripts/run_experiment.py"]
+                       self.project_root / "pyproject.toml", self.project_root / "scripts/run_experiment.py",
+                       self.project_root / "scripts/run_ablation.py"]
             hashes = {}
             for source in sources:
                 if not source.is_file():

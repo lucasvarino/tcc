@@ -34,6 +34,10 @@ def _unique_mapping(loader: _UniqueKeyLoader, node: yaml.MappingNode, deep: bool
 _UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _unique_mapping)
 
 
+def load_yaml(path: Path) -> Any:
+    return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
+
+
 def mapping(value: Any, required: set[str], optional: set[str], context: str) -> dict:
     if not isinstance(value, dict) or not required <= set(value) <= required | optional:
         raise ValueError(f"{context}: campos obrigatórios {sorted(required)}, opcionais {sorted(optional)}.")
@@ -90,7 +94,7 @@ class ExperimentConfig:
     @classmethod
     def load(cls, path: Path) -> "ExperimentConfig":
         path = Path(path).resolve()
-        return cls.from_dict(yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader), path.parent)
+        return cls.from_dict(load_yaml(path), path.parent)
 
     @classmethod
     def from_dict(cls, document: dict, base_dir: Path) -> "ExperimentConfig":

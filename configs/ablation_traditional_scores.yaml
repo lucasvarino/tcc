@@ -1,0 +1,28 @@
+# Usa os scores brutos completos já calculados: 4 baselines + 22 fusões.
+study:
+  name: traditional_ablation
+source:
+  scores: ../results/combinations-full-2026-11-04/scores.parquet
+ablation:
+  representations: [mfcc, chroma, mfcc_ssm, beat_chroma]
+  combinations:
+    min_size: 1
+    max_size: 4
+  fusion_strategies:
+    - mean
+    - strategy: logistic_regression
+      params:
+        max_iter: 1000
+        random_state: 42
+      selection:
+        n_splits: 3
+        seed: 42
+        param_grid:
+          C: [0.01, 0.1, 1.0, 10.0]
+score_processing:
+  normalization:
+    type: standard
+evaluation:
+  metrics: [map, mrr, recall_at_1, recall_at_5, recall_at_10]
+storage:
+  results_dir: ../results

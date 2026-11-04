@@ -224,8 +224,8 @@ o cache NumPy e o runner preservam esses hashes e a identidade do áudio.
 
 ## Próxima etapa
 
-Generalizar os estudos de ablação para combinações declaradas por YAML e reunir
-os scripts em uma CLI `mirfusion`. A representação neural fica para a última
+Reunir os scripts em uma CLI `mirfusion`. Os estudos de ablação genéricos já
+aceitam combinações e estratégias declaradas por YAML. A representação neural fica para a última
 etapa, conforme a ordem atual do projeto. O builder e o runner gerais já estão
 implementados; `experiment_config.yaml` descreve um experimento tradicional
 executável. Os YAMLs de `configs/fusion_*.yaml` continuam disponíveis para
@@ -1015,3 +1015,160 @@ idênticos. Foram conferidos independentemente 448 scores brutos, 48 rankings,
 normalizadores de treino e taxas/durações processadas. Artefatos e auditoria em
 `results/pipeline-smoke-final-2026-11-04/independent_validation.json`. Esses
 recortes validam a integração, não o desempenho científico dos métodos.
+
+
+## Estudos de ablação por YAML
+
+`AblationBuilder` e `AblationRunner` executam uma família de condições sobre uma
+única tabela de scores brutos. As combinações são definidas antes da execução e
+persistidas em `plan.json`. A extração e o matching da união de representações
+acontecem somente uma vez; cada condição consome os mesmos scores, folds, queries
+e galerias completos. Não há escolha automática da combinação pelo teste.
+
+```bash
+# Integração: experimento-base pequeno, cinco condições.
+python scripts/run_ablation.py configs/ablation_smoke.yaml
+
+# Scores completos existentes: quatro baselines e 22 fusões.
+python scripts/run_ablation.py configs/ablation_traditional_scores.yaml
+
+# Saída opcional explícita, sempre em diretório novo.
+python scripts/run_ablation.py configs/ablation_smoke.yaml --output results/ablacao-nova
+```
+
+A configuração aceita exatamente uma fonte, com caminho relativo ao YAML:
+
+```yaml
+study:
+  name: traditional_ablation
+source:
+  scores: ../results/meu-experimento/raw_scores.parquet
+ablation:
+  representations: [mfcc, chroma, mfcc_ssm, beat_chroma]
+  combinations:
+    min_size: 1
+    max_size: 4
+  fusion_strategies:
+    - mean
+    - strategy: logistic_regression
+      params:
+        max_iter: 1000
+        random_state: 42
+      selection:
+        n_splits: 3
+        seed: 42
+        param_grid:
+          C: [0.01, 0.1, 1.0, 10.0]
+score_processing:
+  normalization:
+    type: standard
+evaluation:
+  metrics: [map, mrr, recall_at_1, recall_at_5, recall_at_10]
+storage:
+  results_dir: ../results
+```
+
+Para gerar os scores pelo runner geral, troque `source` por:
+
+```yaml
+source:
+  experiment: experiment_smoke.yaml
+```
+
+Nesse modo, o experimento-base fornece dataset, preprocessing, extractors,
+matchers, cache e protocolo. Somente as representações solicitadas são
+materializadas; elas precisam estar ativas no YAML de origem. A fusão do
+experimento-base é desconsiderada, pois cada fusão pertence a uma condição do
+estudo. A execução da fonte fica em `source/`, com seu manifesto e snapshot.
+
+Para Parquet existente, a fonte é lida uma vez a partir de um snapshot com
+SHA-256 registrado. Branches extras são descartadas. As branches selecionadas
+devem conter scores brutos de componentes fixos, independentes de treinamento.
+Scores de uma fusão anterior são recusados; componentes aprendidos no dataset
+precisarão de geração out-of-fold própria. O protocolo deste executor é a CV
+agrupada com treino/teste; scores cross-list sem treino não são aceitos. Os folds
+da fonte são preservados integralmente.
+
+`min_size` e `max_size` limitam o tamanho dos subconjuntos, sem alterar o conjunto
+de queries ou candidatos. Subconjuntos de uma representação são avaliados uma
+única vez como baselines, com scores brutos e sua direção original. Para tamanhos
+maiores, cada subconjunto recebe cada estratégia declarada. Para estudar a
+remoção de uma branch entre quatro, use `min_size: 3` e `max_size: 4`: o plano
+incluirá o conjunto completo e as quatro triplas. Quatro representações com média e regressão geram quatro baselines e 22 fusões.
+IDs de condições são determinísticos para o mesmo plano e os modelos preservam
+a ordem de features declarada. Campos desconhecidos, condições duplicadas,
+branches ausentes e configurações inviáveis de validação interna são recusados.
+
+As estratégias aceitam um nome simples ou um objeto com `strategy`, `params` e
+`selection`. Para pesos relativos que devem acompanhar subconjuntos, use:
+
+```yaml
+fusion_strategies:
+  - strategy: weighted_mean
+    subset_weights:
+      mfcc: 1.0
+      chroma: 2.0
+      mfcc_ssm: 3.0
+      beat_chroma: 4.0
+```
+
+O planejador seleciona apenas os pesos do subconjunto, divide por sua soma e
+passa o resultado em `params.weights` à estratégia. Assim, a dupla MFCC/Chroma
+recebe pesos 1/3 e 2/3. Os pesos devem ser não negativos e cobrir todas as
+representações declaradas; uma combinação com soma zero é inválida. Para pesos
+já definidos para uma única combinação, também é possível usar `params.weights`
+diretamente. Não combine esse campo com `subset_weights`. A normalização dos
+pesos é explícita no plano; não ocorre busca por pesos usando os resultados.
+
+Cada condição de fusão recebe novos normalizadores e modelos por fold. A
+regressão usa apenas as features daquele subconjunto e refaz seleção interna e
+ajuste no treino externo correspondente. Alterar scores do teste externo não
+altera a seleção nem os parâmetros aprendidos. Modelos salvos são recarregados
+e suas predições são comparadas com os scores produzidos.
+
+```text
+<study-id>/
+├── config.yaml
+├── plan.json
+├── manifest.json
+├── metadata.json
+├── source_scores.parquet
+├── source/                       # quando a fonte é um experimento
+├── conditions/
+│   └── <condition-id>/
+│       ├── condition.json
+│       ├── scores.parquet
+│       ├── models/               # somente nas fusões
+│       └── evaluation/
+│           ├── rankings.parquet
+│           └── metrics.json
+├── summary.json
+├── summary.csv
+├── fold_metrics.csv
+├── query_metrics.csv
+├── report.md
+└── source_snapshot/
+```
+
+O resumo contém uma linha por condição, com representações, estratégia,
+parâmetros, normalização e métricas. Os CSVs por query e fold preservam os dados
+para análises posteriores. Nas condições de fusão, a avaliação local também
+mantém os baselines correspondentes; os relatórios consolidados incluem somente
+o resultado alvo de cada condição. Diretórios existentes não são sobrescritos;
+falhas removem a saída incompleta do estudo e preservam a fonte externa e o cache.
+Novas representações e fusões usam os registries existentes, sem alterar o
+planejador ou o executor de ablação.
+
+
+Validação da ablação genérica em 2026-11-04: 216 testes aprovados. O smoke com
+experimento-base do Covers80 gerou cinco condições (dois baselines e média,
+média ponderada e regressão), reutilizando 32 artefatos de oito obras/16 faixas
+com recortes de 10 segundos. A repetição a partir do Parquet produziu os mesmos
+scores e métricas. A auditoria independente conferiu 672 scores fundidos, seis
+modelos e 80 rankings alvo, com galerias compartilhadas e normalizadores
+ajustados somente no treino. Evidências em
+`results/ablation-generic-scores-smoke-2026-11-04/independent_validation.json`;
+o estudo com extração/matching únicos está em
+`results/ablation-generic-smoke-2026-11-04/`. O plano completo de quatro
+representações com média e regressão foi validado com 26 condições; essa rodada
+completa não foi executada nesta entrega.
