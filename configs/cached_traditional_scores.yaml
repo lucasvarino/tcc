@@ -1,0 +1,13 @@
+experiment_id: traditional_grouped_v1
+seed: 42
+n_splits: 5
+dataset_root: ../data/covers80/covers32k
+branches:
+  mfcc_ssm:
+    source_run: ../results/mfcc-ssm-tralie2015-2026-11-04-resume
+    cache_root: ../artifacts/mfcc_ssm
+    matcher: ssm_local_alignment
+  beat_chroma:
+    source_run: ../results/chroma-alignment-full-2026-11-04
+    cache_root: ../artifacts/chroma_alignment
+    matcher: chroma_local_alignment

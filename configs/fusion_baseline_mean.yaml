@@ -1,0 +1,5 @@
+experiment_id: baseline_cosine_mean_v1
+branches: [mfcc, chroma]
+normalization: standard
+fusion:
+  strategy: mean

@@ -44,16 +44,15 @@ class CheckpointMatcher:
     def name(self):
         return self.matcher.name
 
-    def score(self, query, candidate):
-        key = digest({"query_key": self.keys[query.track_id], "candidate_key": self.keys[candidate.track_id],
+    def path_for(self, query_id: str, candidate_id: str) -> Path:
+        key = digest({"query_key": self.keys[query_id], "candidate_key": self.keys[candidate_id],
                       "matcher": self.signature})
-        path = self.root / f"{key}.json"
+        return self.root / f"{key}.json"
+
+    def score(self, query, candidate):
+        path = self.path_for(query.track_id, candidate.track_id)
         if path.exists():
-            score = SimilarityScore(**json.loads(path.read_text()))
-            if (score.query_id, score.candidate_id, score.matcher, score.higher_is_better) != (
-                query.track_id, candidate.track_id, self.name, True
-            ) or score.metadata.get("configuration") != asdict(self.matcher.config):
-                raise ValueError("Checkpoint de score incompatível.")
+            score = self.load_score(query.track_id, candidate.track_id)
             self.hits += 1
         else:
             score = self.matcher.score(query, candidate)
@@ -62,4 +61,13 @@ class CheckpointMatcher:
         if self.count % self.gallery_size == 0:
             logging.info("query_scored count=%d query=%s cache_hits=%d", self.count // self.gallery_size,
                          query.track_id, self.hits)
+        return score
+
+    def load_score(self, query_id: str, candidate_id: str) -> SimilarityScore:
+        """Lê um score pronto sem carregar novamente as matrizes de features."""
+        score = SimilarityScore(**json.loads(self.path_for(query_id, candidate_id).read_text()))
+        if (score.query_id, score.candidate_id, score.matcher, score.higher_is_better) != (
+            query_id, candidate_id, self.name, True
+        ) or score.metadata.get("configuration") != asdict(self.matcher.config):
+            raise ValueError("Checkpoint de score incompatível.")
         return score

@@ -1,10 +1,10 @@
 """Geração de scores a partir de artefatos prontos, sem lógica de extração."""
 
 from dataclasses import dataclass
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from mirfusion.domain.models import RepresentationArtifact
+from mirfusion.domain.models import RepresentationArtifact, SimilarityScore
 from mirfusion.domain.models.cross_list import CrossListProtocol
 from mirfusion.domain.models.retrieval import RetrievalFold, validate_folds
 from mirfusion.domain.models.score_table import ScoreRecord, ScoreTable
@@ -19,6 +19,40 @@ class ScoreBranch:
 
 
 class ScoreDatasetBuilder:
+    def build_from_scores(
+        self, experiment_id: str, folds: Sequence[RetrievalFold],
+        loaders: Mapping[str, Callable[[str, str], SimilarityScore]], metadata: dict[str, Any] | None = None,
+    ) -> ScoreTable:
+        """Materializa scores brutos prontos, sem acesso a representações.
+
+        O protocolo e todas as validações finais são os mesmos de build().
+        Cada par dirigido é lido uma vez e reutilizado nos folds aplicáveis.
+        """
+        folds = tuple(folds)
+        validate_folds(folds)
+        if not loaders or any(not isinstance(name, str) or not name.strip() for name in loaders):
+            raise ValueError("Forneça loaders com nomes de branches não vazios.")
+        cached = {}
+        records = []
+        for fold in folds:
+            for split in ("train", "test"):
+                partition = getattr(fold, split)
+                for query in partition.track_ids:
+                    for candidate in partition.track_ids:
+                        if query == candidate:
+                            continue
+                        query_work, candidate_work = fold.track_work_ids[query], fold.track_work_ids[candidate]
+                        for branch, loader in loaders.items():
+                            key = (branch, query, candidate)
+                            if key not in cached:
+                                score = loader(query, candidate)
+                                if (score.query_id, score.candidate_id) != (query, candidate):
+                                    raise ValueError("Score carregado diverge do par solicitado.")
+                                cached[key] = score
+                            records.append(ScoreRecord(branch, fold.fold_id, split, query_work, candidate_work,
+                                                       int(query_work == candidate_work), partition.gallery_size, cached[key]))
+        return ScoreTable(experiment_id, folds, tuple(records), metadata or {})
+
     def build(
         self, experiment_id: str, folds: Sequence[RetrievalFold], branches: Sequence[ScoreBranch],
         metadata: dict[str, Any] | None = None,

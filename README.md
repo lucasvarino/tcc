@@ -29,7 +29,9 @@ librosa 0.11.0. O contrato `Matcher` e os matchers de cosseno e DTW retornam
 `SimilarityScore` com direção explícita e proveniência. A geração de tabela
 de scores usa validação cruzada por obra e persiste scores brutos, labels e
 protocolo em Parquet. Rankings e avaliação individual por branch produzem MAP,
-MRR e Recall@1/5/10 por query e fold. Normalização de scores e fusão continuam pendentes.
+MRR e Recall@1/5/10 por query e fold. Normalização de scores ajustada no treino
+de cada fold, média e média ponderada estão disponíveis sobre Parquet existente,
+com configuração YAML, persistência dos modelos por fold e recarga validada.
 
 ## Desenvolvimento
 
@@ -214,13 +216,14 @@ cache e persistência serão implementados posteriormente.
 
 ## Próxima etapa
 
-Adicionar normalização de scores ajustada somente em treino e fusão simples
-(média e média ponderada), reutilizando as tabelas de scores e a avaliação
-individual já implementadas. Depois, adicionar regressão logística com validação
-interna agrupada por obra.
+Adicionar regressão logística com validação interna agrupada por obra. A camada
+de normalização e as fusões simples já reutilizam as tabelas de scores e a
+avaliação individual. A execução das quatro branches tradicionais e de 39 fusões
+no Covers80 completo foi concluída e auditada no protocolo agrupado.
 Reamostragem específica continua pendente.
-O arquivo `experiment_config.yaml` é um esboço de configuração futura; builder,
-runner, representação neural e execução por CLI ainda não estão implementados.
+O arquivo `experiment_config.yaml` é um esboço do pipeline completo; seu builder,
+runner geral, representação neural e CLI unificada ainda não estão implementados.
+O executor de fusão usa os YAMLs específicos de `configs/fusion_*.yaml`.
 
 ## MFCC
 
@@ -619,3 +622,180 @@ Resultado da avaliação completa: **Chroma temporal 43/80 (53,75%)**, contra
 de 0,260335 para 0,585187. Execução: 234,5 s, com rankings e métricas conferidos
 independentemente. Artefatos em
 `results/chroma-alignment-full-2026-11-04/evaluation/metrics.json`.
+
+## Normalização e fusão simples de scores
+
+`FusionExperimentRunner` recebe uma `ScoreTable` pronta e fábricas dos contratos
+`ScoreTransformer` e `FusionStrategy`. Não lê áudio nem conhece os extractors.
+`FusionExperimentConfig` valida o YAML e resolve os registries antes de carregar
+os scores. Cada fold recebe instâncias novas, ajustadas apenas nos seus pares
+de treino. Os baselines selecionados são preservados para comparação nas mesmas
+queries e galerias; uma única branch também é aceita.
+
+Normalizadores disponíveis: `identity`, `standard` (desvio populacional) e
+`minmax`. Scores de distância são negados antes da transformação, de modo que
+todas as entradas da fusão tenham maior = melhor. `identity` só orienta a direção,
+sem compatibilizar escalas. MinMax não recorta valores de teste fora de [0, 1].
+Uma branch constante no treino recebe zero em standard/minmax, inclusive no teste.
+Isso neutraliza uma escala que não pode ser estimada pelo treino.
+
+`MeanFusion` calcula a média aritmética; `WeightedMeanFusion` calcula a soma
+ponderada com pesos nomeados, não negativos e cuja soma deve ser 1. Os pesos
+são fixos na configuração: este executor não faz busca ou seleção de pesos.
+Qualquer seleção futura requer validação interna agrupada por obra.
+Nessas duas estratégias, `fit()` apenas valida as entradas; não aprende pesos
+usando os labels. O ajuste realizado no treino é o dos normalizadores por branch.
+
+Exemplo sobre a tabela completa já existente de MFCC/Chroma com cosseno:
+
+```bash
+python scripts/run_fusion.py \
+  results/baseline-cosine-full-2026-11-03/scores.parquet \
+  configs/fusion_baseline_mean.yaml \
+  --output results/fusion-baseline-mean
+```
+
+A execução cria um diretório novo com `config.json`, `metadata.json`,
+`scores.parquet`, `models/fold_N.json`, `source_snapshot/` e
+`evaluation/{rankings.parquet,metrics.json}`. A tabela contém os scores brutos
+dos baselines e os scores finais da branch `fusion:mean` ou `fusion:weighted_mean`.
+Os scores normalizados de cada par ficam nos metadados do score final. Modelos
+JSON guardam feature_order, pesos, normalizadores, seed e obras de treino/teste.
+São registrados hash do Parquet de origem, versões, Git e hashes do código.
+Diretórios existentes não são sobrescritos; uma falha de escrita remove a saída
+incompleta. JSON é suficiente para estas estratégias sem parâmetros aprendidos
+de fusão; o adaptador joblib será necessário para a regressão logística.
+
+```python
+from pathlib import Path
+from mirfusion.domain.models import FusionInput
+from mirfusion.fusion import load_fold_model
+
+model = load_fold_model(Path("results/fusion-baseline-mean/models/fold_0.json"),
+                        available_features=["mfcc", "chroma"])
+score = model.predict_score(FusionInput("query", "candidate", {"mfcc": 0.7, "chroma": 0.8}))
+```
+
+O modelo recarregado transforma scores brutos usando os parâmetros salvos; não
+refaz o ajuste. Features ausentes ou adicionais são rejeitadas.
+
+### Preparar os baselines temporais para fusão
+
+Os resultados anteriores de MFCC SSM e Chroma temporal usam cross-list 80×80,
+sem treino. O executor recusa esses Parquets para impedir ajuste no teste.
+O adaptador abaixo reaproveita os manifestos e caches de representações para
+gerar pares dentro dos folds agrupados, verificando hashes dos áudios e features.
+Calcula cada direção independentemente e mantém checkpoints por par, sem
+reextração. Esta primeira versão aceita os dois matchers temporais existentes.
+Os caminhos no YAML de preparação são relativos ao próprio arquivo.
+
+```bash
+python scripts/build_cached_scores.py configs/cached_traditional_scores.yaml \
+  --output results/traditional-grouped
+python scripts/run_fusion.py results/traditional-grouped/scores.parquet \
+  configs/fusion_mean.yaml --output results/traditional-mean
+python scripts/run_fusion.py results/traditional-grouped/scores.parquet \
+  configs/fusion_weighted.yaml --output results/traditional-weighted
+```
+
+Para um smoke de integração, acrescente `--max-works 5` somente ao primeiro
+comando. Ele preserva as cinco divisões configuradas, mas tem galerias pequenas
+e não constitui benchmark. Os pesos iguais do exemplo ponderado servem também
+como controle de equivalência com a média, não como otimização de desempenho.
+
+O protocolo agrupado usa todas as faixas de teste como queries e candidatos,
+excluindo self-match; tem galerias diferentes do cross-list. Não comparar seus
+agregados diretamente com os resultados 80×80. Além disso, os algoritmos
+tradicionais já foram inspecionados no Covers80: isolar o fit por fold não elimina
+essa exposição prévia no desenvolvimento. Generalização exige avaliação adicional.
+
+Validação em 2026-11-04: suíte completa com 172 testes aprovados. A integração
+com a tabela completa de cosseno produziu 258.720 scores (baselines preservados
+mais fusão) e 480 rankings de teste, com 86.240 scores fundidos conferidos por
+fórmula independente. Artefatos em
+`results/fusion-baseline-cosine-mean-verified-2026-11-04/`.
+Os caches temporais foram validados em cinco obras, com 580 scores de origem,
+870 após cada fusão e 30 rankings por execução. Artefatos em
+`results/fusion-temporal-{mean,weighted}-verified-smoke-2026-11-04/`.
+Cada execução possui `independent_validation.json`, verificando scores,
+preservação dos baselines, ranks, métricas e hashes. A execução completa posterior
+está descrita ao final desta seção.
+
+### Teste de combinações em um subconjunto
+
+`run_combinations.py` combina os scores determinísticos históricos de MFCC e
+Chroma (média temporal + cosseno) com MFCC SSM e Chroma temporal (alinhamento
+local). Reindexa somente os scores brutos independentes de treinamento, exigindo
+scores idênticos entre folds de origem, checksums iguais e áudio completo. As
+fusões antigas não podem ser reindexadas. Os normalizadores são ajustados de
+novo apenas no treino do protocolo alvo.
+
+```bash
+python scripts/build_cached_scores.py configs/cached_traditional_scores.yaml \
+  --max-works 20 --output results/combinations-temporal-scores
+python scripts/run_combinations.py \
+  --traditional-scores results/baseline-cosine-full-2026-11-03/scores.parquet \
+  --temporal-scores results/combinations-temporal-scores/scores.parquet \
+  --output results/combinations-test
+python scripts/audit_combinations.py results/combinations-test
+```
+
+O plano salvo antes das fusões contém quatro baselines, as 11 combinações de
+duas ou mais branches com média e 28 combinações ponderadas: cada branch recebe
+70% por vez, com os 30% restantes distribuídos entre as outras. Não há busca
+adaptativa ou seleção de pesos no teste. `summary.json` reúne as 43 condições;
+cada execução mantém configuração, scores, modelos por fold, rankings e métricas.
+`audit_combinations.py` confere os scores fundidos por fórmula independente e
+recalcula ranks e métricas, exigindo queries e galerias idênticas.
+
+`--max-works 20` seleciona as primeiras 20 obras em ordem alfabética, com áudio
+completo: 40 gravações, cinco folds, oito queries por fold e sete candidatos
+por query. É um teste exploratório, não uma amostra aleatória nem o benchmark
+completo. Recall@10 é trivial nessa galeria. MAP e MRR coincidem porque há uma
+outra versão relevante por query. O maior resultado observado entre os pesos
+é descritivo: escolher pesos por ele exigiria nova validação isolada.
+
+### Executar todas as obras
+
+Para usar as 80 obras, omita `--max-works`. O pré-cálculo aceita processos na
+camada de orquestração, mantém checkpoints por par dirigido e não modifica os
+algoritmos de matching. Scores de execuções anteriores só são importados após
+verificação de código do matcher, versões, configurações e proveniência.
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+  python scripts/build_cached_scores.py configs/cached_traditional_scores.yaml \
+  --workers 3 --output results/combinations-full-temporal-scores
+python scripts/run_combinations.py \
+  --traditional-scores results/baseline-cosine-full-2026-11-03/scores.parquet \
+  --temporal-scores results/combinations-full-temporal-scores/scores.parquet \
+  --output results/combinations-full
+python scripts/audit_combinations.py results/combinations-full
+python scripts/report_combinations.py results/combinations-full
+```
+
+Esse protocolo tem 160 queries por condição, distribuídas em cinco folds com
+32 gravações de teste e 31 candidatos por query. Usa todas as gravações, mas
+não é o protocolo cross-list 80×80 nem a galeria completa de 159 candidatos.
+A auditoria verifica scores por fórmula independente, normalizadores ajustados
+no treino, obras disjuntas, feature_order, pesos, galerias, ranks e métricas por
+query/fold. O relatório exporta todas as condições, resultados por fold e
+intervalos bootstrap para a média MFCC SSM + Chroma temporal contra seus
+componentes, reamostrando obras com as duas gravações juntas. Esses intervalos
+são condicionados aos scores salvos, sem reajuste dos modelos a cada amostra.
+
+Os pesos permanecem predefinidos como no teste de 20 obras. O uso completo do
+Covers80 não elimina a exposição prévia ao dataset durante o desenvolvimento.
+
+Execução completa em 2026-11-04: quatro baselines e 39 fusões em todas as 80
+obras. A média MFCC SSM + Chroma temporal obteve 104/160 acertos (65%) e
+MAP/MRR 0,716362, contra 92/160 (57,5%) e MAP/MRR 0,638840 do melhor componente
+isolado. As ponderações predefinidas não superaram essa média em top-1.
+A auditoria passou para 3.363.360 scores fundidos, 195 modelos por fold e 6.880
+rankings, além de 180 testes automatizados. Resultados, tabelas, intervalos
+bootstrap condicionais por obra, snapshots e verificações em
+`results/combinations-full-2026-11-04/`, especialmente `report.md`,
+`summary.csv`, `fold_metrics.csv`, `paired_comparisons.json`,
+`independent_validation.json` e `protocol_validation.json`.
+
+[Gráfico dos baselines e das combinações por média](docs/validation/combinacoes-covers80-completo.png).

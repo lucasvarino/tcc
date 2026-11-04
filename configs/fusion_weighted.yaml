@@ -1,0 +1,12 @@
+experiment_id: traditional_weighted_v1
+branches:
+  - mfcc_ssm
+  - beat_chroma
+normalization: standard
+fusion:
+  strategy: weighted_mean
+  params:
+    # Pesos fixos; qualquer seleção deve usar validação interna agrupada.
+    weights:
+      mfcc_ssm: 0.5
+      beat_chroma: 0.5

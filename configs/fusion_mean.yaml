@@ -1,0 +1,7 @@
+experiment_id: traditional_mean_v1
+branches:
+  - mfcc_ssm
+  - beat_chroma
+normalization: standard
+fusion:
+  strategy: mean
