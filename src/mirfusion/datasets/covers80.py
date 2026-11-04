@@ -3,6 +3,8 @@
 import hashlib
 from pathlib import Path
 
+from mirfusion.domain.models.cross_list import CrossListProtocol
+
 from .manifest import ManifestDataset
 
 
@@ -76,3 +78,16 @@ class Covers80Dataset(ManifestDataset):
             "exclusions": excluded,
         }
         self._load_document(document, root)
+        self._official_lists = {"list1": tuple(record["track_id"] for record in records[::2]),
+                                "list2": tuple(record["track_id"] for record in records[1::2])}
+
+    @property
+    def source_lists(self) -> list[dict[str, str]]:
+        return [dict(item) for item in self._document["source_lists"]]
+
+    def reference_protocol(self, direction: str = "list1_to_list2") -> CrossListProtocol:
+        if direction not in ("list1_to_list2", "list2_to_list1"):
+            raise ValueError("Direção deve ser list1_to_list2 ou list2_to_list1.")
+        query_list, candidate_list = direction.split("_to_")
+        return CrossListProtocol(self._official_lists[query_list], self._official_lists[candidate_list],
+                                 {track.track_id: track.work_id for track in self.tracks()}, direction)

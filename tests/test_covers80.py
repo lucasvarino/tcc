@@ -1,4 +1,9 @@
 import json
+import subprocess
+import sys
+
+import numpy as np
+from scipy.io import savemat
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -44,6 +49,45 @@ class Covers80DatasetTest(unittest.TestCase):
         (self.root / "work_0/a.mp3").write_bytes(b"modified")
         with self.assertRaisesRegex(ValueError, "Checksum divergente"):
             ManifestDataset(manifest, self.root)
+
+    def test_official_protocol_preserves_order_roles_and_list_checksums(self) -> None:
+        dataset = Covers80Dataset(self.root)
+        forward = dataset.reference_protocol()
+        reverse = dataset.reference_protocol("list2_to_list1")
+        self.assertEqual(forward.query_ids, tuple(entry + ".mp3" for entry in self.entries[0]))
+        self.assertEqual(forward.candidate_ids, tuple(entry + ".mp3" for entry in self.entries[1]))
+        self.assertEqual(reverse.query_ids, forward.candidate_ids)
+        self.assertEqual(reverse.candidate_ids, forward.query_ids)
+        checksums = dataset.source_lists
+        self.assertEqual(len(checksums), 2)
+        checksums[0]["checksum"] = "changed"
+        self.assertNotEqual(dataset.source_lists[0]["checksum"], "changed")
+        with self.assertRaises(ValueError):
+            dataset.reference_protocol("invalid")
+
+    def test_reference_audit_cli_saves_mismatches_and_refuses_score_import(self) -> None:
+        reference = self.root / "reference"
+        reference.mkdir()
+        (reference / "coverTestLists.m").write_text("% synthetic test reference\n")
+        names = [np.array(["/features/" + item + ".mat" for item in side], dtype=object)
+                 for side in self.entries]
+        names[1][0] = "/features/wrong/b.mat"
+        matrix = reference / "cover80rslts.mat"
+        savemat(matrix, {"R": np.eye(80), "l1": names[0], "l2": names[1]})
+        audit = self.root / "audit.json"
+        scores = self.root / "scores.parquet"
+        script = Path(__file__).resolve().parents[1] / "scripts" / "validate_labrosa_reference.py"
+        command = [sys.executable, str(script), "--dataset-root", str(self.root),
+                   "--reference-root", str(reference), "--output", str(audit), "--scores-output", str(scores)]
+        completed = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("recusada", completed.stderr)
+        document = json.loads(audit.read_text())
+        self.assertFalse(document["execution_attempted"])
+        self.assertFalse(document["execution_verified"])
+        self.assertFalse(document["matrix_audit"]["lists_match"])
+        self.assertIn("coverTestLists.m", document["source_sha256"])
+        self.assertFalse(scores.exists())
 
     def test_rejects_incomplete_lists(self) -> None:
         self.entries[0].pop()
