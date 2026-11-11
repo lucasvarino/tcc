@@ -1,0 +1,46 @@
+study:
+  name: datacos_traditional_move_fusion
+  seed: 42
+dataset:
+  metadata_zip: ../data/da-tacos/da-tacos_metadata.zip
+inputs:
+  mfcc_htk:
+    type: pooled_npz
+    path: ../data/da-tacos/fusion_features/mfcc.npz
+    manifest: ../data/da-tacos/fusion_features/mfcc.json
+    metric: cosine
+  chroma_cens:
+    type: pooled_npz
+    path: ../data/da-tacos/fusion_features/cens.npz
+    manifest: ../data/da-tacos/fusion_features/cens.json
+    metric: cosine
+  move:
+    type: embedding_npy
+    path: ../results/move-datacos-official-2026-11-04/embeddings.npy
+    manifest: ../results/move-datacos-official-2026-11-04/config.json
+    integrity: ../results/move-datacos-official-2026-11-04/metrics.json
+    metric: squared_euclidean
+protocol:
+  outer_splits: 5
+  negatives_per_training_query: 32
+  normalization: standard
+  block_size: 32
+fusion_strategies:
+  - strategy: mean
+  - strategy: weighted_mean
+    subset_weights:
+      mfcc_htk: 1.0
+      chroma_cens: 1.0
+      move: 2.0
+  - strategy: logistic_regression
+    params:
+      max_iter: 1000
+      random_state: 42
+    selection:
+      n_splits: 3
+      param_grid:
+        C: [0.01, 0.1, 1.0, 10.0]
+storage:
+  score_cache: ../artifacts/datacos_fusion_scores
+  results_dir: ../results
+  threads: 2

@@ -11,6 +11,18 @@ from mirfusion.domain.models.fusion import FusionInput
 from .normalization import finite_score
 
 
+def batch_values(feature_order: Sequence[str], scores: Mapping[str, np.ndarray]) -> list[np.ndarray]:
+    if set(scores) != set(feature_order):
+        raise ValueError("Inputs disponíveis divergem de feature_order.")
+    raw=[np.asarray(scores[name]) for name in feature_order]
+    if any(value.dtype.kind not in "iuf" for value in raw):
+        raise ValueError("Scores devem ser números reais, sem booleanos ou complexos.")
+    values = [value.astype(np.float64,copy=False) for value in raw]
+    if any(value.shape != values[0].shape or not np.isfinite(value).all() for value in values):
+        raise ValueError("Blocos de scores devem ter shapes idênticos e valores finitos.")
+    return values
+
+
 class MeanFusion:
     name = "mean"
 
@@ -35,9 +47,19 @@ class MeanFusion:
         for input in inputs:
             self._values(input)
 
+    def fit_scores(self, scores: Mapping[str, np.ndarray], labels: np.ndarray) -> None:
+        values=batch_values(self.feature_order,scores)
+        labels=np.asarray(labels)
+        if values[0].ndim!=1 or labels.shape!=values[0].shape or not np.isin(labels,[0,1]).all():
+            raise ValueError("Treino em blocos requer vetores de scores e labels binários alinhados.")
+
     def predict_score(self, input: FusionInput) -> float:
         values = self._values(input)
         return finite_score(math.fsum(value / len(values) for value in values))
+
+    def predict_scores(self, scores: Mapping[str, np.ndarray]) -> np.ndarray:
+        values = batch_values(self.feature_order, scores)
+        return sum(value / len(values) for value in values)
 
     def state(self) -> dict:
         return {"strategy": self.name, "feature_order": list(self.feature_order), "parameters": {}}
@@ -64,6 +86,10 @@ class WeightedMeanFusion(MeanFusion):
     def predict_score(self, input: FusionInput) -> float:
         values = self._values(input)
         return finite_score(math.fsum(self._weights[key] * value for key, value in zip(self.feature_order, values)))
+
+    def predict_scores(self, scores: Mapping[str, np.ndarray]) -> np.ndarray:
+        values = batch_values(self.feature_order, scores)
+        return sum(self._weights[key] * value for key, value in zip(self.feature_order, values))
 
     def state(self) -> dict:
         return {**super().state(), "parameters": {"weights": dict(self._weights)}}

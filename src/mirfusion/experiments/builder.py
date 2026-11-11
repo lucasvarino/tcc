@@ -33,11 +33,14 @@ if TYPE_CHECKING:
 
 
 def _component(spec: ComponentConfig, implementations: dict, configurations: dict,
-               context: str) -> tuple[Any, dict[str, Any]]:
+               context: str, base_dir: Path) -> tuple[Any, dict[str, Any]]:
     if spec.type not in implementations or spec.type not in configurations:
         raise ValueError(f"{context} desconhecido: {spec.type}")
     try:
         config = configurations[spec.type](**deepcopy(spec.params))
+        resolve = getattr(config, "resolve", None)
+        if resolve is not None:
+            config = resolve(base_dir)
         return implementations[spec.type](config), asdict(config)
     except TypeError as error:
         raise ValueError(f"Parâmetros inválidos para {context} {spec.type}: {error}") from error
@@ -72,8 +75,8 @@ class PipelineBuilder:
         for name, branch in config.representations.items():
             if not branch.enabled:
                 continue
-            extractor, params = _component(branch.extractor, EXTRACTOR_REGISTRY, EXTRACTOR_CONFIG_REGISTRY, "extractor")
-            matcher, matcher_params = _component(branch.matcher, MATCHER_REGISTRY, MATCHER_CONFIG_REGISTRY, "matcher")
+            extractor, params = _component(branch.extractor, EXTRACTOR_REGISTRY, EXTRACTOR_CONFIG_REGISTRY, "extractor", config.base_dir)
+            matcher, matcher_params = _component(branch.matcher, MATCHER_REGISTRY, MATCHER_CONFIG_REGISTRY, "matcher", config.base_dir)
             configuration["representations"][name]["extractor"]["params"] = deepcopy(params)
             configuration["representations"][name]["matcher"]["params"] = deepcopy(matcher_params)
             source = inspect.getsourcefile(type(extractor))
@@ -82,6 +85,9 @@ class PipelineBuilder:
                          "implementation": f"{type(extractor).__module__}.{type(extractor).__qualname__}",
                          "implementation_sha256": file_hash(Path(source)) if source else None,
                          "feature_code_sha256": feature_code_hash, "versions": feature_versions}
+            provenance = getattr(extractor, "provenance", None)
+            if provenance is not None:
+                signature["resources"] = deepcopy(provenance)
             # Também valida strings/valores JSON antes de construir o dataset.
             digest(signature)
             branches.append(RepresentationBranch(name, extractor, matcher, signature, matcher_params))

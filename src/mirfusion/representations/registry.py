@@ -4,8 +4,10 @@ from .beat_chroma import BeatChromaExtractor
 from .chroma import ChromaExtractor
 from .mfcc import MFCCExtractor
 from .mfcc_ssm import MFCCSSMExtractor
+from .neural import MOVEConfig, NeuralEmbeddingExtractor
 
 EXTRACTOR_REGISTRY = {
+    "move_embedding": NeuralEmbeddingExtractor,
     "beat_chroma_cqt": BeatChromaExtractor,
     "mfcc": MFCCExtractor,
     "chroma_cqt": ChromaExtractor,
@@ -29,6 +31,7 @@ def _beat_chroma_config(**params) -> BeatChromaConfig:
 
 
 EXTRACTOR_CONFIG_REGISTRY = {
+    "move_embedding": MOVEConfig,
     "beat_chroma_cqt": _beat_chroma_config,
     "mfcc": MFCCConfig,
     "chroma_cqt": ChromaConfig,

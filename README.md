@@ -281,12 +281,210 @@ o cache NumPy e o runner preservam esses hashes e a identidade do áudio.
 
 ## Próxima etapa
 
-Adicionar a representação neural pré-treinada e congelada, mantida como última
-etapa de implementação. O builder, o runner geral, a ablação genérica e a CLI
-unificada estão disponíveis. A rodada completa de 26 condições pelo executor
-genérico ainda é uma pendência de validação experimental. Os YAMLs de
+A primeira integração MOVE pré-treinada e congelada está disponível como variante
+experimental, descrita abaixo. Faltam a avaliação com áudio completo, ablações
+tradicional + neural e a investigação da sobreposição do pré-treinamento com
+Covers80. O plano está em [MOVE_PLAN.md](MOVE_PLAN.md). A rodada completa de
+26 condições tradicionais pelo executor genérico continua sendo uma pendência
+de validação experimental. Os YAMLs de
 `configs/fusion_*.yaml` continuam disponíveis para experimentos sobre scores
 prontos, sem processamento de áudio.
+
+## Representação neural MOVE experimental
+
+`NeuralEmbeddingExtractor` depende de `NeuralEmbeddingBackend`; o primeiro
+adaptador é `MOVEBackend`. Produz vetores de 16.000 dimensões a partir do head
+`chord_pitch` do crema 0.1.0 e do MOVE oficial. As duas redes permanecem
+congeladas, em CPU, sem gradientes; somente a fusão é treinada. O runtime não
+depende de TensorFlow nem Keras. As dependências neurais são opcionais e não
+são importadas pelos experimentos tradicionais.
+
+```bash
+python -m pip install -e '.[neural]'
+python scripts/download_move_models.py
+mirfusion experiment run configs/experiment_move_smoke.yaml
+# Três baselines e oito fusões, compartilhando features/scores/folds.
+mirfusion ablation run configs/ablation_move_smoke.yaml
+```
+
+O download explícito fixa revisões oficiais e SHA-256 de código e pesos. Recursos
+ausentes/corrompidos falham no build, antes da extração. A inferência não faz
+downloads. `model_dir` é relativo ao YAML e salvo como caminho absoluto para
+replay. Proveniência dos recursos e versões de torch/h5py/librosa/soxr entram
+na assinatura do cache. Uma troca de frontend/pesos/versões exige novos
+artefatos. Código e pesos ficam fora do Git; os avisos de atribuição estão em
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+O backend usa o PCM fornecido pelo runner, converte para mono e reamostra
+especificamente para 44,1 kHz. Não exige mudar a taxa das outras branches. CQT:
+216 bins, 36 por oitava, C1, hop 4096, magnitude em dB relativa ao máximo, 80 dB
+de faixa, número de frames truncado como no pumpp original. O port do crema
+mantém os GRUs reset-before e hard_sigmoid antigo, sem desserializar pickles.
+O PCP é reorganizado para 23 classes sobrepostas antes de entrar no MOVE.
+
+**Esta variante usa librosa 0.11 e soxr_hq, com frontend modernizado.** A
+comparação numérica das redes nos mesmos inputs não demonstra equivalência
+ao frontend histórico librosa 0.5. Os artefatos registram
+`validation_status: experimental_modern_frontend`; não descrever a execução
+como reprodução exata do artigo. Reamostrar o Covers80 de 16 kHz não recupera
+a informação ausente. O congelamento também não comprova ausência de obras
+do Covers80 no pré-treinamento dos checkpoints publicados.
+
+MOVE exige ao menos 320 frames, aproximadamente 29,73 segundos. O padrão
+`short_audio: reject` recusa entradas menores; `zero_pad` habilita padding
+explicitamente. O YAML de integração usa oito obras e recortes de 40 segundos,
+dois folds externos e seleção interna agrupada da regressão. O matcher
+`squared_euclidean` calcula distância quadrática dividida pela dimensão,
+`higher_is_better=false`. A normalização existente orienta os scores antes da
+fusão. Para avaliar apenas o neural, desative as outras branches e use
+`fusion: null`.
+
+Auditoria opcional com Keras independente e chamada direta ao MOVE oficial:
+
+```bash
+python -m pip install 'keras>=3.12,<4'
+python scripts/validate_move.py --output results/move-validation.json
+# --audio caminho/para/gravacao.mp3 inclui os primeiros 40 segundos reais.
+```
+
+O script compara o port do crema com um grafo Keras reconstruído com os pesos
+oficiais, os embeddings do adaptador com a chamada direta ao código MOVE e a
+distância com a fórmula oficial. A distância usa float64 e diferenças diretas;
+diferenças pequenas da fórmula original float32 são esperadas. Vetores
+idênticos recebem distância zero, em vez do epsilon da referência.
+
+Validação inicial em 2026-11-04: 228 testes aprovados; smoke real de oito
+obras/16 faixas de 40 segundos e repetição com 48 hits de cache, scores brutos
+e métricas idênticos. Ablação genérica de 11 condições concluída. As redes
+foram conferidas numericamente, incluindo 430 frames reais no crema, além
+de 224 distâncias neurais calculadas separadamente dos artefatos salvos.
+Evidências e limites estão em [MOVE_PLAN.md](MOVE_PLAN.md).
+
+## Benchmark externo MOVE / Da-TACOS
+
+O benchmark de reprodução usa features crema-PCP oficiais, sem passar pelo
+frontend de áudio modernizado. Fica em scripts separados; não adiciona um loader
+de features importadas ao núcleo dos experimentos Covers80.
+
+```bash
+python -m pip install -e '.[neural]'
+python scripts/download_move_models.py
+python scripts/download_datacos.py
+python scripts/benchmark_move_datacos.py --output results/move-datacos-reproduction
+python scripts/audit_datacos_benchmark.py results/move-datacos-reproduction
+```
+
+`download_datacos.py` usa o registro oficial Zenodo 4717628 e confere os MD5s
+publicados. Baixa somente metadata e crema do benchmark (cerca de 1,46 GB);
+downloads parciais podem ser retomados. O executor lê HDF5 diretamente do ZIP,
+aplica exatamente o stride temporal 8 e a expansão para 23 classes do script
+MOVE original, sem recorte ou padding. Mantém a ordem de performances do
+manifesto original. Pesos congelados, inferência em CPU e distância float32
+euclidiana quadrática dividida pela dimensão. Os embeddings ocupam cerca de
+960 MB; as distâncias são calculadas em blocos, sem salvar a matriz completa.
+
+A saída contém configuração, checksums dos dados e checkpoint, versões,
+embeddings NumPy, checkpoints de progresso, métricas por query e agregadas.
+Para retomar uma execução interrompida, repita o comando com `--resume`, usando
+a mesma saída e configuração. Não altere os arquivos de embeddings/progresso.
+
+Protocolo: 13.000 queries pertencentes a 1.000 obras, 12 relevantes por query,
+contra todas as 15.000 performances; 2.000 singletons entram como distratores,
+sem serem queries. Exclui self-match. A referência do checkpoint MOVE de 16 mil
+dimensões é o artigo original de Yesiler et al. (ICASSP 2020), Tabela 2:
+MAP 0,507 e MR1 40. Isso é diferente da linha MOVE retreinada de Doras et al.
+(ISMIR 2020). Não treinar nem selecionar parâmetros no benchmark.
+
+A auditoria recalcula os agregados de todas as queries e verifica rankings de
+uma amostra determinística com NumPy float64/scikit-learn, além de reexecutar
+embeddings selecionados. Registra separadamente o comportamento do agregador
+MOVE antigo, que exclui queries sem relevantes no MAP, mas inclui essas linhas
+no cálculo de MR/MRR. A comparação principal usa as 13.000 queries válidas.
+
+Reprodução concluída em 2026-11-05: 15.000 embeddings oficiais avaliados, MAP
+0,506663966 (0,507 na precisão publicada). MR do agregador público: 40,1284
+(40 arredondado); MR somente nas 13.000 queries válidas: 46,148154. O primeiro
+inclui artificialmente rank 1 para os 2.000 singletons sem relevantes; ambos
+ficam registrados. A auditoria de 64 queries e cinco reextrações de embeddings
+passou, com diagnósticos explícitos de precisão e convenções de empate.
+Resultados locais em `results/move-datacos-official-2026-11-04/report.md`,
+`metrics.json`, `comparison.json` e `audit.json`. A data no nome do diretório
+preserva o início da execução. Isso valida o encoder sobre features oficiais,
+sem validar o frontend moderno de áudio ou reproduzir o treinamento privado.
+
+## Estudo de fusão no Da-TACOS
+
+`configs/datacos_fusion.yaml` define uma avaliação complementar com as features
+oficiais MFCC-HTK (13 coeficientes), Chroma-CENS (12 classes) e os embeddings
+MOVE já reproduzidos acima. Não há áudio neste fluxo. As sequências tradicionais
+são resumidas por média temporal e comparadas por cosseno; portanto não
+reproduzem o MFCC/Chroma-CQT do pipeline de áudio nem as fusões de Doras et al.
+A média temporal descarta a evolução da sequência; as conclusões se restringem
+a esses resumos com cosseno, sem avaliar DTW ou alinhamento local.
+
+```bash
+python -m pip install -e '.[neural,datacos]'
+python scripts/prepare_datacos_fusion_features.py mfcc --workers 8
+python scripts/prepare_datacos_fusion_features.py cens --workers 8
+python scripts/run_datacos_fusion.py configs/datacos_fusion.yaml --output results/datacos-fusion
+python scripts/audit_datacos_fusion.py results/datacos-fusion
+python scripts/report_datacos_fusion.py results/datacos-fusion
+```
+
+A importação lê aproximadamente 20,4 GB comprimidos do Zenodo em fluxo, sem
+guardar os ZIPs tradicionais. Confere CRC por membro e MD5 completo publicado,
+mantém hashes dos HDF5 e salva médias/checkpoints pequenos. Repetir o comando
+retoma os vetores já processados, relendo o fluxo para validar o arquivo completo.
+Frames de MFCC com algum coeficiente não finito são descartados, com contagens
+por faixa; não há imputação. Faixas sem vetor utilizável são excluídas de todas
+as condições antes de gerar os folds, preservando os motivos no manifesto.
+
+São 15 condições predefinidas: três baselines e quatro subconjuntos de fusão,
+cada um avaliado por média, média ponderada e regressão logística. Pesos
+relativos fixos: MFCC=1, CENS=1, MOVE=2. Os cinco folds externos separam obras;
+a seleção de C usa três folds internos e a grade 0,01/0,1/1/10. Normalizadores
+e modelos são ajustados apenas no treino correspondente. O treino amostra 32
+negativos por query e mantém todos os positivos; a avaliação usa galerias
+completas dentro do fold, sem amostragem. Singletons entram somente como
+candidatos. Queries e galerias são idênticas entre todas as condições.
+
+Esse protocolo tem cerca de 3.000 candidatos por query e **não é diretamente
+comparável ao MAP 0,507 do benchmark de 15.000 candidatos**. A comparação
+primária predefinida é regressão nas três representações versus MOVE isolado
+nos mesmos folds. O intervalo bootstrap por obra é condicionado aos folds e
+modelos salvos, sem refazer treinamento; as demais comparações são descritivas.
+
+Os scores simétricos são calculados uma vez em caches triangulares float32
+(cerca de 1,35 GB para três branches). A execução usa blocos e os registries
+existentes, sem criar objetos Python para centenas de milhões de pares.
+Persiste configuração, versões, snapshots do código, hashes, splits, pares de
+treino, seleção interna, modelos, métricas por query e fold, top-10 e ranks de
+todos os relevantes. Rankings completos podem ser reconstruídos dos caches e
+modelos. `--resume` retoma folds completos com validação de hashes;
+`--wait-for-features` aguarda os manifestos verificados antes de iniciar.
+
+A auditoria confere isolamento de obras, normalização, pares e scores de
+treino, seleção interna, métricas e agregados; reajusta independentemente as
+regressões e recalcula rankings completos de uma amostra com os modelos
+escalares recarregados. O relatório gera CSVs e `comparison.html` interativo.
+Validação da infraestrutura: 238 testes aprovados e smoke sintético de 15
+condições, 600 rankings verificados e 150 rankings completos recalculados.
+O smoke não fornece resultados científicos sobre o Da-TACOS.
+
+Rodada completa de 2026-11-05: 15.000 faixas, 13.000 queries e galerias de
+2.951–3.107 candidatos por query. MOVE isolado obteve MAP 0,614079; a melhor
+fusão em MAP foi MFCC-HTK + MOVE com regressão (0,613939). A regressão nas três
+representações obteve 0,612221, com ΔMAP −0,001858 e intervalo bootstrap
+condicional de 95% [−0,002230; −0,001474] versus MOVE. Nenhuma fusão superou
+MOVE em MAP neste protocolo de resumos temporais. A auditoria passou:
+195.000 rankings conferidos, 150 rankings completos recalculados, 2.288.000
+pares de treino verificados e 20 regressões reajustadas independentemente.
+O diagnóstico numérico reproduziu exatamente 576 pares com a fórmula MOVE
+float32 e preservou as diferenças para float64, incluindo cancelamento perto
+de zero. Resultados em
+[report.md](results/datacos-fusion-2026-11-05/report.md),
+[audit.json](results/datacos-fusion-2026-11-05/audit.json) e
+[comparison.html](results/datacos-fusion-2026-11-05/comparison.html).
 
 ## MFCC
 

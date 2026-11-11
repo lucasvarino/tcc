@@ -55,6 +55,20 @@ class ScoreNormalizer:
             raise ValueError("Normalizador ainda não ajustado.")
         return dict(self._state)
 
+    def transform_scores(self, scores: np.ndarray) -> np.ndarray:
+        if self._state is None:
+            raise ValueError("Normalizador ainda não ajustado.")
+        values = np.asarray(scores)
+        if values.dtype.kind not in "iuf":
+            raise ValueError("Scores devem ser números reais.")
+        values=values.astype(np.float64,copy=False)
+        if not np.isfinite(values).all():
+            raise ValueError("Scores devem ser finitos.")
+        state = self._state
+        if state["constant"]:
+            return np.zeros_like(values)
+        return (state["direction"] * values - state["offset"]) / state["scale"]
+
     @classmethod
     def from_state(cls, state: dict[str, Any]) -> "ScoreNormalizer":
         if set(state) != {"method", "direction", "offset", "scale", "training_count", "constant"}:

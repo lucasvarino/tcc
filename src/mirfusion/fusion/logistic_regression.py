@@ -1,6 +1,6 @@
 """Fusão supervisionada de scores nomeados com regressão logística L2."""
 
-from collections.abc import Sequence
+from collections.abc import Sequence, Mapping
 from pathlib import Path
 import warnings
 
@@ -11,7 +11,7 @@ from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LogisticRegression
 
 from mirfusion.domain.models import FusionInput
-from .mean import MeanFusion
+from .mean import MeanFusion, batch_values
 from .normalization import finite_score
 
 
@@ -38,10 +38,19 @@ class LogisticRegressionFusion:
         return [input.scores[name] for name in self.feature_order]
 
     def fit(self, inputs: Sequence[FusionInput], labels: np.ndarray) -> None:
-        labels = np.asarray(labels)
-        if labels.shape != (len(inputs),) or set(np.unique(labels)) != {0, 1}:
-            raise ValueError("Treino requer labels binários com ambas as classes.")
         values = np.array([self._values(input) for input in inputs], dtype=np.float64)
+        self._fit_matrix(values,labels)
+
+    def fit_scores(self, scores: Mapping[str, np.ndarray], labels: np.ndarray) -> None:
+        values=batch_values(self.feature_order,scores)
+        if values[0].ndim!=1:
+            raise ValueError("Treino requer vetores de scores por branch.")
+        self._fit_matrix(np.column_stack(values),labels)
+
+    def _fit_matrix(self, values: np.ndarray, labels: np.ndarray) -> None:
+        labels = np.asarray(labels)
+        if labels.shape != (len(values),) or set(np.unique(labels)) != {0, 1}:
+            raise ValueError("Treino requer labels binários com ambas as classes.")
         model = LogisticRegression(solver="lbfgs", **self.parameters)
         # Não persistir como concluído um ajuste que não convergiu.
         with warnings.catch_warnings():
@@ -54,6 +63,14 @@ class LogisticRegressionFusion:
         if self._fitted is None:
             raise ValueError("Fusão ainda não ajustada.")
         return finite_score(expit(np.dot(self._values(input), self._fitted["coefficients"]) + self._fitted["intercept"]))
+
+    def predict_scores(self, scores: Mapping[str, np.ndarray]) -> np.ndarray:
+        if self._fitted is None:
+            raise ValueError("Fusão ainda não ajustada.")
+        values = batch_values(self.feature_order, scores)
+        logits = self._fitted["intercept"] + sum(coefficient * value for coefficient, value
+            in zip(self._fitted["coefficients"], values))
+        return expit(logits)
 
     def state(self) -> dict:
         if self._fitted is None:

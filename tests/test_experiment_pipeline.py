@@ -60,6 +60,27 @@ class CountingReader:
 
 
 class ExperimentPipelineTest(unittest.TestCase):
+    def test_neural_branch_uses_registry_resolves_paths_and_invalidates_cache_on_model_change(self):
+        from test_neural import FakeBackend
+        config = deepcopy(self.document)
+        config["representations"]["neural"] = {"extractor": {"type": "move_embedding",
+            "params": {"model_dir": "weights"}}, "matcher": {"type": "squared_euclidean"}}
+        backend = FakeBackend()
+        with patch("mirfusion.representations.neural.move.MOVEBackend", return_value=backend) as factory:
+            runner = self.build(config)
+            self.assertEqual(factory.call_args.args[0].model_dir, str((self.root / "weights").resolve()))
+            first = runner.run(self.root / "neural-first")
+            self.assertIn("neural", first.metrics)
+            self.assertIn("fusion:mean", first.metrics)
+            second = self.build(config).run(self.root / "neural-cached")
+            self.assertEqual(first.metrics, second.metrics)
+            meta = json.loads((second.output_directory / "metadata.json").read_text())
+            self.assertEqual(meta["extraction"], {"cache_hits": 48, "extracted": 0})
+            backend.provenance = {**backend.provenance, "weights_sha256": "b" * 64}
+            third = self.build(config).run(self.root / "neural-changed")
+            meta = json.loads((third.output_directory / "metadata.json").read_text())
+            self.assertEqual(meta["extraction"], {"cache_hits": 32, "extracted": 16})
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
