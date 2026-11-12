@@ -279,16 +279,16 @@ e calcular `extractor_config_hash` a partir da configuração completa, incluind
 preprocessing canônico e específico. O modelo não calcula nem verifica os hashes;
 o cache NumPy e o runner preservam esses hashes e a identidade do áudio.
 
-## Próxima etapa
+## Estado experimental
 
-A primeira integração MOVE pré-treinada e congelada está disponível como variante
-experimental, descrita abaixo. Faltam a avaliação com áudio completo, ablações
-tradicional + neural e a investigação da sobreposição do pré-treinamento com
-Covers80. O plano está em [MOVE_PLAN.md](MOVE_PLAN.md). A rodada completa de
-26 condições tradicionais pelo executor genérico continua sendo uma pendência
-de validação experimental. Os YAMLs de
-`configs/fusion_*.yaml` continuam disponíveis para experimentos sobre scores
-prontos, sem processamento de áudio.
+A integração MOVE pré-treinada e congelada e a rodada principal no Covers80
+estão concluídas. A avaliação usa áudio completo, 160 gravações, cinco folds
+agrupados por obra e 15 condições entre baselines e fusões. O estado, os limites
+e as ameaças à validade estão em [MOVE_PLAN.md](MOVE_PLAN.md); o relatório compacto
+e suas tabelas LaTeX estão em
+[`reports/final-experiments-2026-11-12/`](reports/final-experiments-2026-11-12/).
+Os YAMLs de `configs/fusion_*.yaml` continuam disponíveis para novos experimentos
+sobre scores prontos, sem processamento de áudio.
 
 ## Representação neural MOVE experimental
 
@@ -359,6 +359,37 @@ e métricas idênticos. Ablação genérica de 11 condições concluída. As red
 foram conferidas numericamente, incluindo 430 frames reais no crema, além
 de 224 distâncias neurais calculadas separadamente dos artefatos salvos.
 Evidências e limites estão em [MOVE_PLAN.md](MOVE_PLAN.md).
+
+### Resultado final no Covers80
+
+A execução final usa as mesmas queries, galerias e partições para MFCC-SSM,
+Chroma temporal e MOVE. Normalizadores e fusões são ajustados exclusivamente no
+treino externo; a regressão logística seleciona `C` em três folds internos
+agrupados por obra. As 15 condições são reproduzidas por:
+
+```bash
+mirfusion experiment run configs/experiment_move_full.yaml
+python scripts/merge_score_tables.py \
+  results/combinations-full-temporal-scores-2026-11-04/scores.parquet \
+  results/covers80-move-full-2026-11-12/scores.parquet \
+  --output results/covers80-final-source-scores.parquet
+mirfusion ablation run configs/ablation_final_covers80.yaml
+python scripts/audit_final_ablation.py \
+  results/covers80-final-ablation-2026-11-12 \
+  --output reports/final-experiments-2026-11-12/audit.json
+```
+
+MOVE isolado obteve MAP/MRR 0,914992 e Recall@1 0,8875. A melhor condição
+observada foi MFCC-SSM + MOVE com média ponderada predefinida, MAP 0,932686 e
+Recall@1 0,9000. A comparação principal predefinida, regressão logística nas
+três representações contra MOVE, teve diferença de MAP +0,005660, IC95%
+[−0,005729; +0,018045] e p de Wilcoxon corrigido por Holm 0,297952. Portanto,
+não há evidência estatística de melhora sobre MOVE isolado neste protocolo.
+
+A auditoria independente recalculou sem erro as 2.400 linhas por query e as 75
+linhas por fold, verificou isolamento externo e interno por obra, 60 modelos JSON,
+20 modelos joblib, `feature_order`, normalizadores e o SHA-256 dos 258.720 scores
+de origem. Todas as tabelas consolidadas possuem uma versão `.tex` homônima.
 
 ## Benchmark externo MOVE / Da-TACOS
 

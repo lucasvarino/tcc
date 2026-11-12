@@ -1,0 +1,34 @@
+study:
+  name: covers80_traditional_move_final
+source:
+  scores: ../results/covers80-final-source-scores.parquet
+ablation:
+  representations: [mfcc_ssm, beat_chroma, neural]
+  combinations:
+    min_size: 1
+    max_size: 3
+  fusion_strategies:
+    - mean
+    - strategy: weighted_mean
+      # Heurística declarada antes da rodada final e idêntica ao estudo
+      # complementar Da-TACOS: representações tradicionais=1, MOVE=2.
+      subset_weights:
+        mfcc_ssm: 1.0
+        beat_chroma: 1.0
+        neural: 2.0
+    - strategy: logistic_regression
+      params:
+        max_iter: 1000
+        random_state: 42
+      selection:
+        n_splits: 3
+        seed: 42
+        param_grid:
+          C: [0.01, 0.1, 1.0, 10.0]
+score_processing:
+  normalization:
+    type: standard
+evaluation:
+  metrics: [map, mrr, recall_at_1, recall_at_5, recall_at_10]
+storage:
+  results_dir: ../results

@@ -1,0 +1,27 @@
+{
+  "status": "passed",
+  "study": "/Users/lucasdeoliveiravarino/dev/tcc/results/covers80-final-ablation-2026-11-12",
+  "condition_count": 15,
+  "query_metric_rows": 2400,
+  "fold_metric_rows": 75,
+  "queries_per_condition": 160,
+  "works": 80,
+  "outer_folds": 5,
+  "gallery_size": 31,
+  "relevant_per_query": 1,
+  "source_score_count": 258720,
+  "source_sha256": "f573b32643bd4f1da01cfda3b2a854763f8b8ab0741466c04f101afa6b3e6790",
+  "model_json_count": 60,
+  "model_joblib_count": 20,
+  "logistic_model_count": 20,
+  "max_metric_absolute_error": 0.0,
+  "checks": [
+    "global_and_fold_metrics_recomputed_from_query_rows",
+    "identical_queries_folds_and_galleries_across_conditions",
+    "outer_train_test_works_disjoint",
+    "inner_logistic_selection_works_disjoint",
+    "feature_order_and_normalizers_match_condition",
+    "source_parquet_sha256_matches_manifest",
+    "latex_fragments_present_and_balanced"
+  ]
+}

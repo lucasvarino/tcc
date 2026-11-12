@@ -3,6 +3,23 @@
 Histórico incremental de implementação do MIRFusion. As entradas abaixo ainda
 não correspondem a uma versão publicada.
 
+## Não lançado — 2026-11-12
+
+### Experimentos finais e exportação LaTeX
+
+- MOVE executado em áudio completo nas 160 gravações do Covers80, com cache
+  integral na repetição e MAP/MRR 0,914992.
+- Estudo final com 15 condições, cinco folds externos agrupados por obra, fusões
+  ajustadas apenas no treino e regressão com seleção interna agrupada.
+- Melhor valor observado em MFCC-SSM + MOVE ponderado: MAP 0,932686; comparação
+  principal da regressão tripla contra MOVE sem diferença estatística sustentada.
+- Bootstrap pareado por obra, Wilcoxon com correção de Holm e relatório compacto
+  reunindo Covers80, estudo complementar Da-TACOS e reprodução externa do MOVE.
+- Exportação LaTeX para resumos globais, folds, queries e todas as tabelas do
+  relatório, pronta para inclusão com `\input` e `booktabs,longtable`.
+- Auditoria independente das 2.400 métricas por query, 75 agregados por fold,
+  partições internas/externas, 80 modelos e SHA-256 dos scores de origem.
+
 ## Não lançado — 2026-11-11
 
 ### Representação neural MOVE

@@ -2,10 +2,38 @@
 
 import csv
 import json
+import math
 from pathlib import Path
 from typing import Any
 
 from mirfusion.orchestration.checkpoints import save_json
+
+
+def _latex(value: Any) -> str:
+    if value is None:
+        return "--"
+    if isinstance(value, float):
+        return f"{value:.6f}" if math.isfinite(value) else str(value)
+    if isinstance(value, (dict, list, tuple)):
+        value = json.dumps(value, ensure_ascii=False, sort_keys=True)
+    text = str(value)
+    replacements = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$",
+                    "#": r"\#", "_": r"\_", "{": r"\{", "}": r"\}",
+                    "~": r"\textasciitilde{}", "^": r"\textasciicircum{}"}
+    return "".join(replacements.get(character, character) for character in text)
+
+
+def _save_latex(path: Path, rows: list[dict[str, Any]]) -> None:
+    columns = list(rows[0])
+    alignment = "l" * len(columns)
+    lines = ["% Requires \\usepackage{booktabs,longtable}", "\\begingroup", "\\scriptsize",
+             f"\\begin{{longtable}}{{{alignment}}}", "\\toprule",
+             " & ".join(_latex(column) for column in columns) + r" \\", "\\midrule", "\\endfirsthead",
+             "\\toprule", " & ".join(_latex(column) for column in columns) + r" \\",
+             "\\midrule", "\\endhead"]
+    lines.extend(" & ".join(_latex(row[column]) for column in columns) + r" \\" for row in rows)
+    lines.extend(["\\bottomrule", "\\end{longtable}", "\\endgroup", ""])
+    path.write_text("\n".join(lines), encoding="utf-8")
 
 
 class FilesystemAblationReportRepository:
@@ -26,6 +54,7 @@ class FilesystemAblationReportRepository:
                 writer = csv.DictWriter(output, fieldnames=list(exported[0]))
                 writer.writeheader()
                 writer.writerows(exported)
+            _save_latex(directory / filename.replace(".csv", ".tex"), rows)
         metric_names = list(summaries[0]["metrics"])
         lines = ["# Estudo de ablação", "",
                  "Condições declaradas antes da execução, com os mesmos folds, queries e galerias. "

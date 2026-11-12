@@ -156,6 +156,10 @@ class AblationExecutionTest(unittest.TestCase):
             rows = list(csv.DictReader(stream))
             self.assertIn("map", rows[0])
             self.assertEqual(len(rows), 15)
+        for name in ("summary.tex", "fold_metrics.tex", "query_metrics.tex"):
+            latex = (result.output_directory / name).read_text()
+            self.assertIn(r"\begin{longtable}", latex)
+            self.assertIn(r"\bottomrule", latex)
         with self.assertRaises(FileExistsError):
             runner.run(result.output_directory)
 

@@ -79,15 +79,26 @@ O MOVE requer pelo menos 320 frames do frontend, aproximadamente 29,73 segundos.
 O padrão rejeita gravações menores; zero-padding só ocorre quando solicitado
 explicitamente por configuração.
 
-## Pendências para o experimento principal
+## Experimento principal concluído
 
-1. Congelar a configuração final do Covers80, incluindo duração usada por faixa.
-2. Executar as 160 gravações nas mesmas partições para MFCC, Chroma e MOVE.
-3. Executar baselines e todas as combinações de fusão predefinidas.
-4. Produzir métricas por query/fold, intervalos de confiança e comparações
-   pareadas condicionadas ao protocolo congelado.
-5. Publicar um relatório compacto com configuração, hashes e tabelas finais,
-   mantendo áudios, pesos e embeddings fora do repositório.
+Em 2026-11-12, as 160 gravações do Covers80 foram processadas em duração
+completa com as mesmas cinco partições agrupadas por obra para MFCC-SSM,
+Chroma temporal e MOVE. Foram executadas 15 condições: três representações
+individuais e quatro subconjuntos com média, média ponderada e regressão
+logística. Os pesos relativos foram predefinidos como MFCC=1, Chroma=1 e MOVE=2.
 
-Essas pendências são de avaliação científica; o ponto de extensão neural e sua
-integração com cache, matching, fusão e ablação já estão implementados.
+MOVE isolado obteve MAP/MRR 0,914992 e Recall@1 0,8875. O maior MAP observado,
+0,932686, foi da média ponderada MFCC-SSM + MOVE. A hipótese principal foi a
+regressão nas três representações contra MOVE: diferença de MAP +0,005660,
+IC95% [−0,005729; +0,018045] e p de Wilcoxon com correção de Holm 0,297952.
+O resultado não sustenta uma melhora estatisticamente significativa sobre MOVE
+isolado no protocolo adotado.
+
+O relatório versionado, as comparações pareadas e as tabelas CSV/LaTeX estão em
+`reports/final-experiments-2026-11-12/`. A auditoria independente validou as
+métricas globais e por fold, a identidade das galerias, a separação por obra,
+a seleção interna, os modelos e o hash dos 258.720 scores de origem.
+
+Permanece como trabalho científico futuro avaliar a generalização em outros
+datasets com áudio, esclarecer eventual sobreposição do pré-treinamento com
+Covers80 e comparar o frontend moderno com o frontend histórico completo.

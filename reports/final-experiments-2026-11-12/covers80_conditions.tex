@@ -1,0 +1,30 @@
+% Requires \usepackage{booktabs,longtable}
+\begingroup
+\scriptsize
+\begin{longtable}{lllllllll}
+\toprule
+condition\_id & representations & strategy & queries & map & mrr & recall\_at\_1 & recall\_at\_10 & recall\_at\_5 \\
+\midrule
+\endfirsthead
+\toprule
+condition\_id & representations & strategy & queries & map & mrr & recall\_at\_1 & recall\_at\_10 & recall\_at\_5 \\
+\midrule
+\endhead
+condition\_001\_12804b2147 & MFCC-SSM & single & 160 & 0.589202 & 0.589202 & 0.506250 & 0.787500 & 0.650000 \\
+condition\_002\_3f1314c47d & Chroma temporal & single & 160 & 0.638840 & 0.638840 & 0.575000 & 0.768750 & 0.725000 \\
+condition\_003\_1bcf21814b & MOVE & single & 160 & 0.914992 & 0.914992 & 0.887500 & 0.968750 & 0.956250 \\
+condition\_004\_370b0ed385 & MFCC-SSM + Chroma temporal & mean & 160 & 0.716362 & 0.716362 & 0.650000 & 0.862500 & 0.762500 \\
+condition\_005\_6e448952b2 & MFCC-SSM + Chroma temporal & weighted\_mean & 160 & 0.716362 & 0.716362 & 0.650000 & 0.862500 & 0.762500 \\
+condition\_006\_8c194b44f0 & MFCC-SSM + Chroma temporal & logistic\_regression & 160 & 0.703009 & 0.703009 & 0.637500 & 0.862500 & 0.762500 \\
+condition\_007\_acac85a2f5 & MFCC-SSM + MOVE & mean & 160 & 0.911580 & 0.911580 & 0.868750 & 0.975000 & 0.968750 \\
+condition\_008\_4d38711899 & MFCC-SSM + MOVE & weighted\_mean & 160 & 0.932686 & 0.932686 & 0.900000 & 0.981250 & 0.975000 \\
+condition\_009\_c9531239fb & MFCC-SSM + MOVE & logistic\_regression & 160 & 0.920794 & 0.920794 & 0.887500 & 0.981250 & 0.968750 \\
+condition\_010\_441f4861d2 & Chroma temporal + MOVE & mean & 160 & 0.887404 & 0.887404 & 0.837500 & 0.981250 & 0.937500 \\
+condition\_011\_6a9d6ac40b & Chroma temporal + MOVE & weighted\_mean & 160 & 0.904111 & 0.904111 & 0.868750 & 0.975000 & 0.962500 \\
+condition\_012\_437f4460ac & Chroma temporal + MOVE & logistic\_regression & 160 & 0.917629 & 0.917629 & 0.893750 & 0.968750 & 0.962500 \\
+condition\_013\_6698911dbd & MFCC-SSM + Chroma temporal + MOVE & mean & 160 & 0.899751 & 0.899751 & 0.856250 & 0.987500 & 0.968750 \\
+condition\_014\_ac3a98bb6a & MFCC-SSM + Chroma temporal + MOVE & weighted\_mean & 160 & 0.920942 & 0.920942 & 0.881250 & 0.981250 & 0.968750 \\
+condition\_015\_924f6ff4be & MFCC-SSM + Chroma temporal + MOVE & logistic\_regression & 160 & 0.920652 & 0.920652 & 0.893750 & 0.981250 & 0.968750 \\
+\bottomrule
+\end{longtable}
+\endgroup

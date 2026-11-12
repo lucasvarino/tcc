@@ -1,0 +1,30 @@
+% Requires \usepackage{booktabs,longtable}
+\begingroup
+\scriptsize
+\begin{longtable}{llllllllll}
+\toprule
+condition & representations & strategy & queries & map & mrr & mr1 & recall\_at\_1 & recall\_at\_5 & recall\_at\_10 \\
+\midrule
+\endfirsthead
+\toprule
+condition & representations & strategy & queries & map & mrr & mr1 & recall\_at\_1 & recall\_at\_5 & recall\_at\_10 \\
+\midrule
+\endhead
+single:mfcc\_htk & MFCC-HTK & single & 13000 & 0.012202 & 0.053479 & 175.276231 & 0.001615 & 0.005321 & 0.009417 \\
+single:chroma\_cens & Chroma-CENS & single & 13000 & 0.019519 & 0.093940 & 179.041308 & 0.004038 & 0.012981 & 0.020577 \\
+single:move & MOVE & single & 13000 & 0.614079 & 0.846947 & 10.020923 & 0.067404 & 0.307833 & 0.535846 \\
+mean:mfcc\_htk+chroma\_cens & MFCC-HTK + Chroma-CENS & mean & 13000 & 0.021657 & 0.110757 & 152.519538 & 0.005032 & 0.014641 & 0.022814 \\
+weighted\_mean:mfcc\_htk+chroma\_cens & MFCC-HTK + Chroma-CENS & weighted\_mean & 13000 & 0.021657 & 0.110757 & 152.519538 & 0.005032 & 0.014641 & 0.022814 \\
+logistic\_regression:mfcc\_htk+chroma\_cens & MFCC-HTK + Chroma-CENS & logistic\_regression & 13000 & 0.021176 & 0.108580 & 151.780769 & 0.004827 & 0.014038 & 0.022224 \\
+mean:mfcc\_htk+move & MFCC-HTK + MOVE & mean & 13000 & 0.511406 & 0.808595 & 10.897846 & 0.063250 & 0.274641 & 0.458821 \\
+weighted\_mean:mfcc\_htk+move & MFCC-HTK + MOVE & weighted\_mean & 13000 & 0.570957 & 0.833868 & 9.940615 & 0.065885 & 0.294878 & 0.503679 \\
+logistic\_regression:mfcc\_htk+move & MFCC-HTK + MOVE & logistic\_regression & 13000 & 0.613939 & 0.847181 & 10.040000 & 0.067442 & 0.307660 & 0.535788 \\
+mean:chroma\_cens+move & Chroma-CENS + MOVE & mean & 13000 & 0.431956 & 0.784484 & 13.170308 & 0.060814 & 0.251314 & 0.393321 \\
+weighted\_mean:chroma\_cens+move & Chroma-CENS + MOVE & weighted\_mean & 13000 & 0.536690 & 0.822211 & 11.019000 & 0.064660 & 0.285013 & 0.474103 \\
+logistic\_regression:chroma\_cens+move & Chroma-CENS + MOVE & logistic\_regression & 13000 & 0.612230 & 0.846286 & 9.996615 & 0.067308 & 0.306686 & 0.534103 \\
+mean:mfcc\_htk+chroma\_cens+move & MFCC-HTK + Chroma-CENS + MOVE & mean & 13000 & 0.375798 & 0.746158 & 14.425462 & 0.056904 & 0.227205 & 0.347468 \\
+weighted\_mean:mfcc\_htk+chroma\_cens+move & MFCC-HTK + Chroma-CENS + MOVE & weighted\_mean & 13000 & 0.503039 & 0.810559 & 11.067154 & 0.063513 & 0.273635 & 0.448455 \\
+logistic\_regression:mfcc\_htk+chroma\_cens+move & MFCC-HTK + Chroma-CENS + MOVE & logistic\_regression & 13000 & 0.612221 & 0.846249 & 9.995692 & 0.067308 & 0.306718 & 0.534128 \\
+\bottomrule
+\end{longtable}
+\endgroup

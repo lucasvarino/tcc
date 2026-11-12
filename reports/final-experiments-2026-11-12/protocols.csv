@@ -1,0 +1,4 @@
+experiment,tracks,queries,gallery,relevant_per_query,outer_folds
+Covers80 final,160,160,31 por fold,1,5
+Da-TACOS fusão,15000,13000,2951--3107 por fold,12,5
+Da-TACOS reprodução MOVE,15000,13000,14999,12,--

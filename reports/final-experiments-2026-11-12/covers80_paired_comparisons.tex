@@ -1,0 +1,18 @@
+% Requires \usepackage{booktabs,longtable}
+\begingroup
+\scriptsize
+\begin{longtable}{lllllllllllll}
+\toprule
+comparison & works & primary & delta\_map & ci95\_low\_map & ci95\_high\_map & wilcoxon\_p\_map & delta\_recall\_at\_1 & ci95\_low\_recall\_at\_1 & ci95\_high\_recall\_at\_1 & wilcoxon\_p\_recall\_at\_1 & holm\_p\_map & holm\_p\_recall\_at\_1 \\
+\midrule
+\endfirsthead
+\toprule
+comparison & works & primary & delta\_map & ci95\_low\_map & ci95\_high\_map & wilcoxon\_p\_map & delta\_recall\_at\_1 & ci95\_low\_recall\_at\_1 & ci95\_high\_recall\_at\_1 & wilcoxon\_p\_recall\_at\_1 & holm\_p\_map & holm\_p\_recall\_at\_1 \\
+\midrule
+\endhead
+mean (3 reps) - MOVE & 80 & False & -0.015241 & -0.052135 & 0.024268 & 0.422423 & -0.031250 & -0.081250 & 0.018750 & 0.117177 & 0.844846 & 0.351531 \\
+weighted\_mean (3 reps) - MOVE & 80 & False & 0.005950 & -0.018366 & 0.031645 & 0.439371 & -0.006250 & -0.043750 & 0.031250 & 0.738883 & 0.844846 & 1.000000 \\
+logistic\_regression (3 reps) - MOVE & 80 & True & 0.005660 & -0.005729 & 0.018045 & 0.099317 & 0.006250 & -0.012500 & 0.031250 & 0.563703 & 0.297952 & 1.000000 \\
+\bottomrule
+\end{longtable}
+\endgroup

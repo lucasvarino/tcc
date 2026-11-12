@@ -1,0 +1,38 @@
+# Branch neural final no Covers80 completo. As representações tradicionais
+# equivalentes já foram extraídas e auditadas em execuções anteriores.
+experiment:
+  name: covers80_move_full_v1
+  seed: 42
+dataset:
+  name: covers80
+  root: ../data/covers80/covers32k
+preprocessing:
+  sample_rate: null
+  mono: true
+  normalize_amplitude: false
+  duration_seconds: null
+protocol:
+  type: grouped_kfold
+  n_splits: 5
+representations:
+  neural:
+    extractor:
+      type: move_embedding
+      params:
+        model_dir: ../artifacts/pretrained/move
+        short_audio: reject
+        device: cpu
+    matcher:
+      type: squared_euclidean
+      params:
+        divide_by_dimension: true
+score_processing:
+  normalization:
+    type: standard
+fusion: null
+evaluation:
+  metrics: [map, mrr, recall_at_1, recall_at_5, recall_at_10]
+storage:
+  cache_dir: ../artifacts/experiment-representations
+  results_dir: ../results
+  max_cache_bytes: 268435456
