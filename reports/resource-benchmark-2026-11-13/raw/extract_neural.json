@@ -1,0 +1,301 @@
+{
+  "status": "completed",
+  "phase": "extract",
+  "branch": "neural",
+  "passes": 3,
+  "selection_method": "work_mean_duration_quantiles_0.1_0.5_0.9",
+  "selected_works": [
+    {
+      "work_id": "My_Generation",
+      "mean_duration_seconds": 168.138,
+      "track_ids": [
+        "My_Generation/green_day+Kerplunk+16-My_Generation.mp3",
+        "My_Generation/who+Who_s_Better_Who_s_Best+01-My_Generation.mp3"
+      ],
+      "durations_seconds": [
+        139.824,
+        196.452
+      ]
+    },
+    {
+      "work_id": "Thin_Line_Between_Love_And_Hate",
+      "mean_duration_seconds": 246.69,
+      "track_ids": [
+        "Thin_Line_Between_Love_And_Hate/annie_lennox+Medusa+08-Thin_Line_Between_Love_And_Hate.mp3",
+        "Thin_Line_Between_Love_And_Hate/persuaders+Thin_Line_Between_Love_Hate_Golden_Classics+01-Thin_Line_Between_Love_And_Hate.mp3"
+      ],
+      "durations_seconds": [
+        295.272,
+        198.108
+      ]
+    },
+    {
+      "work_id": "Cocaine",
+      "mean_duration_seconds": 346.95000000000005,
+      "track_ids": [
+        "Cocaine/eric_clapton+Crossroads_2_Disc_3+07-Cocaine.mp3",
+        "Cocaine/nazareth+_Snaz+08-Cocaine.mp3"
+      ],
+      "durations_seconds": [
+        397.98,
+        295.92
+      ]
+    }
+  ],
+  "track_count": 6,
+  "thread_limits": {
+    "OPENBLAS_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1"
+  },
+  "environment": {
+    "python": "3.14.3",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "librosa": "0.11.0",
+    "numba": "0.68.0",
+    "soundfile": "0.14.0"
+  },
+  "wall_seconds": 15.479210624998814,
+  "cpu_seconds": 14.416001,
+  "peak_rss_bytes": 1390886912,
+  "result": {
+    "initialization_seconds": 0.4358670829988114,
+    "passes": [
+      {
+        "pass": 0,
+        "wall_seconds": 6.154267042000356,
+        "extract_seconds": 5.477775457999087,
+        "load_seconds": 0.23438308199911262
+      },
+      {
+        "pass": 1,
+        "wall_seconds": 4.512042791999193,
+        "extract_seconds": 3.8641059590027,
+        "load_seconds": 0.2297004169995489
+      },
+      {
+        "pass": 2,
+        "wall_seconds": 4.285842416000378,
+        "extract_seconds": 3.655010749000212,
+        "load_seconds": 0.21559879199776333
+      }
+    ],
+    "tracks": [
+      {
+        "pass": 0,
+        "track_id": "My_Generation/green_day+Kerplunk+16-My_Generation.mp3",
+        "duration_seconds": 139.824,
+        "load_seconds": 0.025069374998565763,
+        "extract_seconds": 1.0502374999996391,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 0,
+        "track_id": "My_Generation/who+Who_s_Better_Who_s_Best+01-My_Generation.mp3",
+        "duration_seconds": 196.452,
+        "load_seconds": 0.028099791999920853,
+        "extract_seconds": 0.5668792090000352,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 0,
+        "track_id": "Thin_Line_Between_Love_And_Hate/annie_lennox+Medusa+08-Thin_Line_Between_Love_And_Hate.mp3",
+        "duration_seconds": 295.272,
+        "load_seconds": 0.04354375000002619,
+        "extract_seconds": 0.8545994159994734,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 0,
+        "track_id": "Thin_Line_Between_Love_And_Hate/persuaders+Thin_Line_Between_Love_Hate_Golden_Classics+01-Thin_Line_Between_Love_And_Hate.mp3",
+        "duration_seconds": 198.108,
+        "load_seconds": 0.027755916000387515,
+        "extract_seconds": 0.49385699999947974,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 0,
+        "track_id": "Cocaine/eric_clapton+Crossroads_2_Disc_3+07-Cocaine.mp3",
+        "duration_seconds": 397.98,
+        "load_seconds": 0.06079066600068472,
+        "extract_seconds": 1.6136063750000176,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 0,
+        "track_id": "Cocaine/nazareth+_Snaz+08-Cocaine.mp3",
+        "duration_seconds": 295.92,
+        "load_seconds": 0.04912358299952757,
+        "extract_seconds": 0.8985959580004419,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 1,
+        "track_id": "My_Generation/green_day+Kerplunk+16-My_Generation.mp3",
+        "duration_seconds": 139.824,
+        "load_seconds": 0.021718625001085456,
+        "extract_seconds": 0.34629833299914026,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 1,
+        "track_id": "My_Generation/who+Who_s_Better_Who_s_Best+01-My_Generation.mp3",
+        "duration_seconds": 196.452,
+        "load_seconds": 0.029263458000059472,
+        "extract_seconds": 0.5178962090012647,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 1,
+        "track_id": "Thin_Line_Between_Love_And_Hate/annie_lennox+Medusa+08-Thin_Line_Between_Love_And_Hate.mp3",
+        "duration_seconds": 295.272,
+        "load_seconds": 0.04332008399978804,
+        "extract_seconds": 0.7307605830010289,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 1,
+        "track_id": "Thin_Line_Between_Love_And_Hate/persuaders+Thin_Line_Between_Love_Hate_Golden_Classics+01-Thin_Line_Between_Love_And_Hate.mp3",
+        "duration_seconds": 198.108,
+        "load_seconds": 0.03145104199938942,
+        "extract_seconds": 0.49894358399978955,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 1,
+        "track_id": "Cocaine/eric_clapton+Crossroads_2_Disc_3+07-Cocaine.mp3",
+        "duration_seconds": 397.98,
+        "load_seconds": 0.055994374999499996,
+        "extract_seconds": 1.048317415999918,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 1,
+        "track_id": "Cocaine/nazareth+_Snaz+08-Cocaine.mp3",
+        "duration_seconds": 295.92,
+        "load_seconds": 0.047952832999726525,
+        "extract_seconds": 0.7218898340015585,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 2,
+        "track_id": "My_Generation/green_day+Kerplunk+16-My_Generation.mp3",
+        "duration_seconds": 139.824,
+        "load_seconds": 0.020293834000767674,
+        "extract_seconds": 0.36354662499979895,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 2,
+        "track_id": "My_Generation/who+Who_s_Better_Who_s_Best+01-My_Generation.mp3",
+        "duration_seconds": 196.452,
+        "load_seconds": 0.028068832998542348,
+        "extract_seconds": 0.4983276669991028,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 2,
+        "track_id": "Thin_Line_Between_Love_And_Hate/annie_lennox+Medusa+08-Thin_Line_Between_Love_And_Hate.mp3",
+        "duration_seconds": 295.272,
+        "load_seconds": 0.04140516699953878,
+        "extract_seconds": 0.675885582999399,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 2,
+        "track_id": "Thin_Line_Between_Love_And_Hate/persuaders+Thin_Line_Between_Love_Hate_Golden_Classics+01-Thin_Line_Between_Love_And_Hate.mp3",
+        "duration_seconds": 198.108,
+        "load_seconds": 0.028372916998705477,
+        "extract_seconds": 0.49604175000058603,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 2,
+        "track_id": "Cocaine/eric_clapton+Crossroads_2_Disc_3+07-Cocaine.mp3",
+        "duration_seconds": 397.98,
+        "load_seconds": 0.056099916000675876,
+        "extract_seconds": 0.9163255830007984,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      },
+      {
+        "pass": 2,
+        "track_id": "Cocaine/nazareth+_Snaz+08-Cocaine.mp3",
+        "duration_seconds": 295.92,
+        "load_seconds": 0.041358124999533175,
+        "extract_seconds": 0.7048835410005267,
+        "artifact_bytes": 64000,
+        "artifact_shape": [
+          16000
+        ]
+      }
+    ],
+    "extract_seconds_per_track": {
+      "mean": 0.7220495647778888,
+      "median": 0.6903845619999629,
+      "minimum": 0.34629833299914026,
+      "maximum": 1.6136063750000176,
+      "p95": 1.134742831249695
+    },
+    "audio_seconds_per_pass": 1523.556,
+    "artifact_bytes_per_pass": 384000,
+    "real_time_factor_by_pass": [
+      0.003595388327044813,
+      0.002536241502775546,
+      0.002398999937646015
+    ]
+  }
+}

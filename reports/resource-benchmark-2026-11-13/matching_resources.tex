@@ -1,0 +1,18 @@
+% Requires \usepackage{booktabs,longtable}
+\begingroup
+\scriptsize
+\begin{longtable}{llllllllll}
+\toprule
+representation & pairs\_per\_pass & passes & first\_pass\_seconds & warm\_pass\_mean\_seconds & warm\_pairs\_per\_second & warm\_median\_ms\_per\_pair & warm\_p95\_ms\_per\_pair & median\_cache\_load\_ms\_per\_track & peak\_rss\_mib \\
+\midrule
+\endfirsthead
+\toprule
+representation & pairs\_per\_pass & passes & first\_pass\_seconds & warm\_pass\_mean\_seconds & warm\_pairs\_per\_second & warm\_median\_ms\_per\_pair & warm\_p95\_ms\_per\_pair & median\_cache\_load\_ms\_per\_track & peak\_rss\_mib \\
+\midrule
+\endhead
+MFCC-SSM & 30 & 3 & 2.145001 & 1.685739 & 17.796353 & 45.087688 & 126.493200 & 23.977897 & 598.109375 \\
+Chroma temporal & 30 & 3 & 1.035323 & 0.919059 & 32.642075 & 26.780958 & 82.842606 & 3.754500 & 448.656250 \\
+MOVE & 30 & 3 & 0.000741 & 0.000629 & 47732.658980 & 0.020833 & 0.021252 & 1.438937 & 302.953125 \\
+\bottomrule
+\end{longtable}
+\endgroup

@@ -1,0 +1,18 @@
+% Requires \usepackage{booktabs,longtable}
+\begingroup
+\scriptsize
+\begin{longtable}{lllllllllll}
+\toprule
+representation & tracks & passes & audio\_seconds\_per\_pass & first\_pass\_seconds & warm\_pass\_mean\_seconds & warm\_rtf & warm\_median\_seconds\_per\_track & warm\_p95\_seconds\_per\_track & peak\_rss\_mib & artifact\_mib\_six\_tracks \\
+\midrule
+\endfirsthead
+\toprule
+representation & tracks & passes & audio\_seconds\_per\_pass & first\_pass\_seconds & warm\_pass\_mean\_seconds & warm\_rtf & warm\_median\_seconds\_per\_track & warm\_p95\_seconds\_per\_track & peak\_rss\_mib & artifact\_mib\_six\_tracks \\
+\midrule
+\endhead
+MFCC-SSM & 6 & 3 & 1523.556000 & 111.826323 & 126.517766 & 0.083041 & 19.207739 & 36.665795 & 1148.000000 & 143.190956 \\
+Chroma temporal & 6 & 3 & 1523.556000 & 3.757361 & 2.277445 & 0.001495 & 0.366110 & 0.574508 & 1513.078125 & 13.434448 \\
+MOVE & 6 & 3 & 1523.556000 & 5.477775 & 3.759558 & 0.002468 & 0.596891 & 0.975722 & 1326.453125 & 0.366211 \\
+\bottomrule
+\end{longtable}
+\endgroup

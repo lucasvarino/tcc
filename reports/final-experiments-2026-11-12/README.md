@@ -126,3 +126,9 @@ Fontes: [CSV](protocols.csv) e [LaTeX](protocols.tex).
 A auditoria recalculou as 2.400 linhas por query e 75 linhas por fold sem
 divergência, verificando separação por obra, modelos, normalizadores, ordem das
 features e o hash dos 258.720 scores de origem.
+
+## Custo computacional
+
+O estudo de tempo de processamento, memória, armazenamento, cache e matching
+está no [README do benchmark de recursos](../resource-benchmark-2026-11-13/README.md).
+Ele inclui tabelas CSV/LaTeX, JSONs brutos e figura em PNG/PDF.

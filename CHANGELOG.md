@@ -3,6 +3,19 @@
 Histórico incremental de implementação do MIRFusion. As entradas abaixo ainda
 não correspondem a uma versão publicada.
 
+## Não lançado — 2026-11-13
+
+### Benchmark de tempo e recursos
+
+- Benchmark isolado das três representações sobre as mesmas seis faixas de
+  duração curta, mediana e longa, com três passagens e limites single-thread.
+- Tempo de extração, fator de tempo real, CPU, pico de RSS, tamanho dos
+  artefatos, leitura do cache e latência/throughput de matching persistidos.
+- Reexecução medida das 15 condições de ablação, incluindo folds externos,
+  seleção interna, saída em disco e pico de memória.
+- Relatório Markdown, tabelas CSV/LaTeX, JSONs brutos e figura científica em
+  PNG/PDF, com hardware, protocolo e limitações explícitos.
+
 ## Não lançado — 2026-11-12
 
 ### Experimentos finais e exportação LaTeX

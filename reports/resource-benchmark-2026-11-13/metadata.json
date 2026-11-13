@@ -1,0 +1,50 @@
+{
+  "hardware": "Apple M1, 8 núcleos (4 desempenho + 4 eficiência), 8 GB RAM",
+  "selection": [
+    {
+      "work_id": "My_Generation",
+      "mean_duration_seconds": 168.138,
+      "track_ids": [
+        "My_Generation/green_day+Kerplunk+16-My_Generation.mp3",
+        "My_Generation/who+Who_s_Better_Who_s_Best+01-My_Generation.mp3"
+      ],
+      "durations_seconds": [
+        139.824,
+        196.452
+      ]
+    },
+    {
+      "work_id": "Thin_Line_Between_Love_And_Hate",
+      "mean_duration_seconds": 246.69,
+      "track_ids": [
+        "Thin_Line_Between_Love_And_Hate/annie_lennox+Medusa+08-Thin_Line_Between_Love_And_Hate.mp3",
+        "Thin_Line_Between_Love_And_Hate/persuaders+Thin_Line_Between_Love_Hate_Golden_Classics+01-Thin_Line_Between_Love_And_Hate.mp3"
+      ],
+      "durations_seconds": [
+        295.272,
+        198.108
+      ]
+    },
+    {
+      "work_id": "Cocaine",
+      "mean_duration_seconds": 346.95000000000005,
+      "track_ids": [
+        "Cocaine/eric_clapton+Crossroads_2_Disc_3+07-Cocaine.mp3",
+        "Cocaine/nazareth+_Snaz+08-Cocaine.mp3"
+      ],
+      "durations_seconds": [
+        397.98,
+        295.92
+      ]
+    }
+  ],
+  "source_files": [
+    "ablation.json",
+    "extract_beat_chroma.json",
+    "extract_mfcc_ssm.json",
+    "extract_neural.json",
+    "match_beat_chroma.json",
+    "match_mfcc_ssm.json",
+    "match_neural.json"
+  ]
+}

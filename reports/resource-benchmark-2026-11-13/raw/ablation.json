@@ -1,0 +1,16 @@
+{
+  "status": "completed",
+  "command": "mirfusion ablation run",
+  "config": "/Users/lucasdeoliveiravarino/dev/tcc/configs/ablation_final_covers80.yaml",
+  "wall_seconds": 106.71679683399998,
+  "user_cpu_seconds": 95.938386,
+  "system_cpu_seconds": 8.41844,
+  "peak_rss_bytes": 1648459776,
+  "output_bytes": 125861975,
+  "environment": {
+    "python": "3.14.3",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64"
+  },
+  "temporary_output_removed": true
+}

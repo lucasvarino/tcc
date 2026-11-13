@@ -391,6 +391,24 @@ linhas por fold, verificou isolamento externo e interno por obra, 60 modelos JSO
 20 modelos joblib, `feature_order`, normalizadores e o SHA-256 dos 258.720 scores
 de origem. Todas as tabelas consolidadas possuem uma versão `.tex` homônima.
 
+### Tempo de processamento e recursos
+
+O benchmark computacional usa as duas gravações de três obras nos quantis 10%,
+50% e 90% de duração: seis faixas, 1.523,556 segundos de áudio por passagem e
+três repetições em CPU. Foi executado em Apple M1 com 8 GB, limitando
+BLAS/OpenMP/Accelerate a um thread.
+
+Nas passagens aquecidas, MFCC-SSM apresentou fator de tempo real 0,0830,
+Chroma temporal 0,0015 e MOVE 0,0025. A mediana do matching por par foi 45,09 ms,
+26,78 ms e 0,0208 ms, respectivamente. Os caches finais das 160 faixas ocupam
+3.736,06 MiB, 351,90 MiB e 10,12 MiB. A ablação completa de 15 condições foi
+reexecutada em 106,72 s, com pico de 1.572,09 MiB.
+
+Metodologia, dados brutos, tabelas CSV/LaTeX e figura PNG/PDF estão em
+[`reports/resource-benchmark-2026-11-13/`](reports/resource-benchmark-2026-11-13/).
+Os valores caracterizam esta implementação e este hardware; não devem ser
+extrapolados linearmente para outras máquinas ou datasets.
+
 ## Benchmark externo MOVE / Da-TACOS
 
 O benchmark de reprodução usa features crema-PCP oficiais, sem passar pelo
